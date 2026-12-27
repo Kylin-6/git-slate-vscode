@@ -9,6 +9,7 @@ import type {
 import { getVsCodeApi } from '../common/vscodeApi';
 import { FileIcon } from '../common/fileIcons';
 import { buildBranchTree, type BranchTreeNode } from '../common/branchTree';
+import { DropdownSelect } from '../common/DropdownSelect';
 import { TimelinePane } from '../timeline/TimelinePane';
 
 const vscode = getVsCodeApi<CommitWebviewMessage>();
@@ -548,22 +549,21 @@ export function CommitApp() {
     <div class="wg-commit-root">
       <div class="wg-topbar">
         {state.repos.length > 1 ? (
-          <select
-            class="wg-repo-select"
+          <DropdownSelect
+            className="wg-repo-dd"
             value={state.activeRepoId ?? ''}
-            onChange={(e) =>
-              vscode.postMessage({
-                type: 'selectRepo',
-                repoId: (e.currentTarget as HTMLSelectElement).value,
-              })
-            }
-          >
-            {state.repos.map((r) => (
-              <option key={r.id} value={r.id}>
-                {r.name}
-              </option>
-            ))}
-          </select>
+            options={state.repos.map((r) => ({
+              value: r.id,
+              label: r.name,
+              icon: 'codicon-repo',
+            }))}
+            triggerIcon="codicon-repo"
+            searchable={state.repos.length > 6}
+            searchPlaceholder="筛选仓库..."
+            title={snapshot?.repoRoot ?? '切换 Git 仓库'}
+            minMenuWidth={190}
+            onChange={(repoId) => vscode.postMessage({ type: 'selectRepo', repoId })}
+          />
         ) : (
           <div class="wg-repo-title" title={snapshot?.repoRoot}>
             <i class="codicon codicon-repo" />
@@ -1251,7 +1251,7 @@ export function CommitApp() {
                         />
                         {branchQuery && (
                           <button
-                            class="wg-icon-btn"
+                            class="wg-input-clear"
                             title="清除"
                             onClick={() => setBranchQuery('')}
                           >

@@ -19,19 +19,15 @@
   flex-shrink: 0;
 }
 
-.wg-repo-select {
+.wg-repo-dd {
   flex: 1;
   min-width: 0;
-  height: 22px;
-  padding: 0 5px;
-  border-radius: var(--wg-radius-md);
-  border: 1px solid var(--vscode-dropdown-border, transparent);
-  background: var(--vscode-dropdown-background);
-  color: var(--vscode-dropdown-foreground);
+}
+
+.wg-repo-dd .wg-dd-trigger {
+  width: 100%;
+  max-width: none;
   font-weight: 600;
-  font-size: var(--wg-font-md);
-  outline: none;
-  text-overflow: ellipsis;
 }
 
 .wg-repo-title {
