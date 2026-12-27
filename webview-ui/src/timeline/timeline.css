@@ -224,8 +224,12 @@
   gap: 3px;
   flex: 0 1 auto;
   min-width: 0;
-  max-width: 58%;
+  max-width: 56%;
   overflow: hidden;
+}
+
+.wg-tl-row:hover .wg-tl-pills {
+  max-width: 44%;
 }
 
 .wg-tl-pill {
@@ -240,10 +244,19 @@
   font-weight: 500;
   line-height: 1;
   min-width: 0;
-  max-width: 118px;
+  max-width: 112px;
   overflow: hidden;
   white-space: nowrap;
   flex-shrink: 1;
+}
+
+.wg-tl-pill.short {
+  flex-shrink: 0;
+}
+
+.wg-tl-pill.full {
+  max-width: none;
+  flex-shrink: 0;
 }
 
 .wg-tl-pill .codicon {
@@ -304,30 +317,80 @@
 }
 
 .wg-tl-hover-actions {
-  position: absolute;
-  right: 0;
-  top: 0;
-  bottom: 0;
   display: none;
   align-items: center;
   gap: 2px;
-  padding: 0 6px 0 4px;
-  background: var(--wg-tl-row-bg);
-}
-
-.wg-tl-hover-actions::before {
-  content: '';
-  position: absolute;
-  left: -18px;
-  top: 0;
-  bottom: 0;
-  width: 18px;
-  pointer-events: none;
-  background: linear-gradient(90deg, transparent 0%, var(--wg-tl-row-bg) 100%);
+  flex-shrink: 0;
+  margin-left: 2px;
 }
 
 .wg-tl-row:hover .wg-tl-hover-actions {
   display: inline-flex;
+}
+
+.wg-tl-hover-card {
+  position: fixed;
+  left: 8px;
+  right: 8px;
+  z-index: 950;
+  padding: 7px 9px;
+  border-radius: var(--wg-radius-md);
+  background: var(--vscode-editorHoverWidget-background, #252526);
+  color: var(--vscode-editorHoverWidget-foreground, var(--wg-fg));
+  border: 1px solid var(--vscode-editorHoverWidget-border, var(--wg-border));
+  box-shadow: var(--wg-shadow-menu);
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  animation: wg-fade-in 0.08s ease-out;
+}
+
+.wg-tl-hover-card.above {
+  transform: translateY(-100%);
+}
+
+.wg-tl-hover-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--wg-font-sm);
+  color: var(--wg-fg-muted);
+}
+
+.wg-tl-hover-hash {
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-weight: 600;
+  color: var(--wg-accent);
+  flex-shrink: 0;
+}
+
+.wg-tl-hover-author {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+  min-width: 0;
+}
+
+.wg-tl-hover-time {
+  white-space: nowrap;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.wg-tl-hover-subject {
+  font-size: var(--wg-font-md);
+  line-height: 1.4;
+  color: var(--wg-fg);
+  word-break: break-word;
+}
+
+.wg-tl-hover-refs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 2px;
 }
 
 .wg-tl-action-btn {

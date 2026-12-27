@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type {
   CommitWebviewMessage,
   DagRowLayout,
@@ -409,7 +409,37 @@ export function TimelinePane({
   const [height, setHeight] = useState<number>(readSavedHeight);
   const [dragging, setDragging] = useState(false);
   const [selectedHash, setSelectedHash] = useState<string | null>(null);
+  const [hoverTip, setHoverTip] = useState<{
+    commit: GitLogCommitRow;
+    top: number;
+    placeAbove: boolean;
+  } | null>(null);
+  const hoverTimer = useRef<number | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
+
+  const clearHoverTip = () => {
+    if (hoverTimer.current) {
+      window.clearTimeout(hoverTimer.current);
+      hoverTimer.current = null;
+    }
+    setHoverTip(null);
+  };
+
+  useEffect(() => () => clearHoverTip(), []);
+
+  const scheduleHoverTip = (commit: GitLogCommitRow, rowEl: HTMLElement) => {
+    if (hoverTimer.current) window.clearTimeout(hoverTimer.current);
+    hoverTimer.current = window.setTimeout(() => {
+      const rect = rowEl.getBoundingClientRect();
+      const spaceBelow = window.innerHeight - rect.bottom;
+      const placeAbove = spaceBelow < 110 && rect.top > 110;
+      setHoverTip({
+        commit,
+        top: placeAbove ? rect.top - 6 : rect.bottom + 4,
+        placeAbove,
+      });
+    }, 380);
+  };
 
   const commits = timeline.commits;
 
@@ -517,6 +547,7 @@ export function TimelinePane({
   };
 
   const openCommitMenu = (e: MouseEvent, commit: GitLogCommitRow) => {
+    clearHoverTip();
     setSelectedHash(commit.hash);
     onOpenMenu(e, [
       {
@@ -578,6 +609,7 @@ export function TimelinePane({
   };
 
   const handleScroll = (e: Event) => {
+    clearHoverTip();
     if (!timeline.hasMore || timeline.loading || timeline.loadingMore) return;
     const el = e.currentTarget as HTMLDivElement;
     if (el.scrollHeight - el.scrollTop - el.clientHeight < 140) {
@@ -705,11 +737,16 @@ export function TimelinePane({
                   <div
                     key={commit.hash}
                     class={`wg-tl-row${isHead ? ' head' : ''}${isSelected ? ' selected' : ''}`}
-                    title={`${commit.shortHash} · ${commit.subject}\n${commit.author} · ${commit.relativeTime}`}
-                    onClick={() => setSelectedHash(commit.hash)}
-                    onDblClick={() =>
-                      postMessage({ type: 'timelineOpenCommitDiff', hash: commit.hash })
-                    }
+                    onMouseEnter={(e) => scheduleHoverTip(commit, e.currentTarget as HTMLElement)}
+                    onMouseLeave={clearHoverTip}
+                    onClick={() => {
+                      clearHoverTip();
+                      setSelectedHash(commit.hash);
+                    }}
+                    onDblClick={() => {
+                      clearHoverTip();
+                      postMessage({ type: 'timelineOpenCommitDiff', hash: commit.hash });
+                    }}
                     onContextMenu={(e) => openCommitMenu(e, commit)}
                   >
                     <TimelineGraphCell
@@ -728,8 +765,9 @@ export function TimelinePane({
                         {pills.map((pill, pIdx) => (
                           <span
                             key={`${commit.hash}-p-${pIdx}`}
-                            class={`wg-tl-pill ${pill.kind}${pill.isCurrent ? ' current' : ''}`}
-                            title={pill.title}
+                            class={`wg-tl-pill ${pill.kind}${pill.isCurrent ? ' current' : ''}${
+                              pill.label.length > 0 && pill.label.length <= 6 ? ' short' : ''
+                            }`}
                           >
                             {pill.kind === 'local' &&
                               (pill.isCurrent ? (
@@ -747,10 +785,14 @@ export function TimelinePane({
                       </div>
                     )}
 
-                    <div class="wg-tl-hover-actions" onClick={(e) => e.stopPropagation()}>
+                    <div
+                      class="wg-tl-hover-actions"
+                      onMouseEnter={clearHoverTip}
+                      onClick={(e) => e.stopPropagation()}
+                    >
                       <button
                         class="wg-tl-action-btn"
-                        title="打开更改"
+                        aria-label="打开更改"
                         onClick={() =>
                           postMessage({ type: 'timelineOpenCommitDiff', hash: commit.hash })
                         }
@@ -759,7 +801,7 @@ export function TimelinePane({
                       </button>
                       <button
                         class="wg-tl-action-btn"
-                        title="在 Git 日志中定位"
+                        aria-label="在 Git 日志中定位"
                         onClick={() =>
                           postMessage({ type: 'timelineOpenInGitLog', hash: commit.hash })
                         }
@@ -783,6 +825,44 @@ export function TimelinePane({
                 </div>
               )}
             </>
+          )}
+        </div>
+      )}
+
+      {hoverTip && (
+        <div
+          class={`wg-tl-hover-card${hoverTip.placeAbove ? ' above' : ''}`}
+          style={{ top: `${hoverTip.top}px` }}
+        >
+          <div class="wg-tl-hover-meta">
+            <span class="wg-tl-hover-hash">{hoverTip.commit.shortHash}</span>
+            <span class="wg-tl-hover-author">{hoverTip.commit.author}</span>
+            <span class="wg-tl-hover-time">{hoverTip.commit.relativeTime}</span>
+          </div>
+          <div class="wg-tl-hover-subject">{hoverTip.commit.subject || '(无提交说明)'}</div>
+          {hoverTip.commit.refs.length > 0 && (
+            <div class="wg-tl-hover-refs">
+              {hoverTip.commit.refs.map((r) => (
+                <span
+                  key={`${r.type}:${r.name}`}
+                  class={`wg-tl-pill ${
+                    r.type === 'tag'
+                      ? 'tag'
+                      : r.type === 'remote'
+                        ? 'remote-base'
+                        : r.isCurrent
+                          ? 'local current'
+                          : 'local'
+                  } full`}
+                >
+                  {r.type === 'remote' && <i class="codicon codicon-cloud" />}
+                  {r.type === 'tag' && <i class="codicon codicon-tag" />}
+                  {(r.type === 'local' || r.type === 'head') &&
+                    (r.isCurrent ? <IconHeadDot /> : <IconSlateBranch size={10} />)}
+                  <span>{r.name}</span>
+                </span>
+              ))}
+            </div>
           )}
         </div>
       )}
