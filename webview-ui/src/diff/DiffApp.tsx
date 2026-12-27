@@ -167,9 +167,64 @@ export function DiffApp() {
   const payloadRef = useRef<CombinedDiffPayload | null>(null);
   const viewScopeRef = useRef<ViewScopeMode>('single');
   const activeKeyRef = useRef<string | null>(null);
+  const activeIndexRef = useRef<number>(0);
+  const scrollSpyRafRef = useRef<number | null>(null);
+  const suppressScrollSpyUntilRef = useRef<number>(0);
 
   payloadRef.current = payload;
   viewScopeRef.current = viewScope;
+  activeIndexRef.current = activeIndex;
+
+  useEffect(
+    () => () => {
+      if (scrollSpyRafRef.current !== null) {
+        cancelAnimationFrame(scrollSpyRafRef.current);
+      }
+    },
+    [],
+  );
+
+  const syncActiveFileFromScroll = () => {
+    scrollSpyRafRef.current = null;
+    if (viewScopeRef.current !== 'all') return;
+    if (performance.now() < suppressScrollSpyUntilRef.current) return;
+
+    const container = scrollRef.current;
+    const files = payloadRef.current?.files;
+    if (!container || !files || files.length <= 1) return;
+
+    let bestIdx = 0;
+    if (container.scrollTop <= 4) {
+      bestIdx = 0;
+    } else if (container.scrollTop + container.clientHeight >= container.scrollHeight - 4) {
+      bestIdx = files.length - 1;
+    } else {
+      const anchorY = container.getBoundingClientRect().top + 48;
+      for (let i = 0; i < files.length; i++) {
+        const el = cardRefs.current[i];
+        if (!el) continue;
+        if (el.getBoundingClientRect().top <= anchorY) {
+          bestIdx = i;
+        } else {
+          break;
+        }
+      }
+    }
+
+    if (bestIdx !== activeIndexRef.current) {
+      activeIndexRef.current = bestIdx;
+      const targetFile = files[bestIdx];
+      activeKeyRef.current = `${targetFile.staged ? 'S' : 'W'}:${targetFile.path}`;
+      setActiveIndex(bestIdx);
+      tocItemRefs.current[bestIdx]?.scrollIntoView({ block: 'nearest', behavior: 'auto' });
+    }
+  };
+
+  const handleDiffScroll = () => {
+    if (viewScopeRef.current !== 'all') return;
+    if (scrollSpyRafRef.current !== null) return;
+    scrollSpyRafRef.current = requestAnimationFrame(syncActiveFileFromScroll);
+  };
 
   const startTocResize = (e: MouseEvent) => {
     e.preventDefault();
@@ -233,6 +288,7 @@ export function DiffApp() {
     // In 'all' mode, auto-expand if collapsed and snap instantaneously (no smooth slide)
     const key = fileCardKey(targetFile, clamped);
     setCollapsed((prev) => (prev[key] ? { ...prev, [key]: false } : prev));
+    suppressScrollSpyUntilRef.current = performance.now() + 200;
     requestAnimationFrame(() => {
       const el = cardRefs.current[clamped];
       if (el) {
@@ -416,6 +472,7 @@ export function DiffApp() {
         scrollRef.current.scrollTop = 0;
       }
     } else {
+      suppressScrollSpyUntilRef.current = performance.now() + 200;
       requestAnimationFrame(() => {
         cardRefs.current[activeIndex]?.scrollIntoView({ behavior: 'auto', block: 'start' });
       });
@@ -891,6 +948,7 @@ export function DiffApp() {
           <div
             ref={scrollRef}
             class={`wg-diff-scroll ${viewScope === 'single' ? 'wg-diff-single' : 'wg-diff-all'}`}
+            onScroll={handleDiffScroll}
           >
             {viewScope === 'single'
               ? activeFile && renderFileCard(activeFile, safeIndex, true)
