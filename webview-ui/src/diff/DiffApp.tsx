@@ -132,11 +132,27 @@ function fileCardKey(file: DiffFile, idx: number): string {
   return `${file.staged ? 'S' : 'W'}:${file.path}:${idx}`;
 }
 
+const DEFAULT_TOC_WIDTH = 248;
+const TOC_WIDTH_STORAGE_KEY = 'gitslate.diffTocWidth';
+
+function readSavedTocWidth(): number {
+  try {
+    const raw = window.localStorage.getItem(TOC_WIDTH_STORAGE_KEY);
+    const n = raw ? Number(raw) : NaN;
+    if (Number.isFinite(n) && n >= 160 && n <= 560) return n;
+  } catch {
+    // ignore storage errors
+  }
+  return DEFAULT_TOC_WIDTH;
+}
+
 export function DiffApp() {
   const [payload, setPayload] = useState<CombinedDiffPayload | null>(null);
   const [layout, setLayout] = useState<DiffLayoutMode>('unified');
   const [viewScope, setViewScope] = useState<ViewScopeMode>('single');
   const [showToc, setShowToc] = useState(true);
+  const [tocWidth, setTocWidth] = useState<number>(readSavedTocWidth);
+  const [resizingToc, setResizingToc] = useState(false);
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [activeIndex, setActiveIndex] = useState<number>(0);
   const [selectedByHunk, setSelectedByHunk] = useState<Record<string, number[]>>({});
@@ -154,6 +170,47 @@ export function DiffApp() {
 
   payloadRef.current = payload;
   viewScopeRef.current = viewScope;
+
+  const startTocResize = (e: MouseEvent) => {
+    e.preventDefault();
+    const startX = e.clientX;
+    const startW = tocWidth;
+    setResizingToc(true);
+
+    const clampWidth = (raw: number) => {
+      const maxW = Math.max(220, Math.min(540, Math.floor(window.innerWidth * 0.6)));
+      return Math.max(160, Math.min(maxW, Math.round(raw)));
+    };
+
+    const onMove = (ev: MouseEvent) => {
+      setTocWidth(clampWidth(startW + (ev.clientX - startX)));
+    };
+
+    const onUp = (ev: MouseEvent) => {
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+      setResizingToc(false);
+      const finalW = clampWidth(startW + (ev.clientX - startX));
+      setTocWidth(finalW);
+      try {
+        window.localStorage.setItem(TOC_WIDTH_STORAGE_KEY, String(finalW));
+      } catch {
+        // ignore storage errors
+      }
+    };
+
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+  };
+
+  const resetTocWidth = () => {
+    setTocWidth(DEFAULT_TOC_WIDTH);
+    try {
+      window.localStorage.setItem(TOC_WIDTH_STORAGE_KEY, String(DEFAULT_TOC_WIDTH));
+    } catch {
+      // ignore storage errors
+    }
+  };
 
   const jumpToFileIndex = (idx: number, files: DiffFile[], scope: ViewScopeMode = viewScopeRef.current) => {
     if (files.length === 0) return;
@@ -699,7 +756,7 @@ export function DiffApp() {
   const activeFile = payload.files[safeIndex];
 
   return (
-    <div class="wg-diff-root">
+    <div class={`wg-diff-root${resizingToc ? ' resizing-toc' : ''}`}>
       <div class="wg-diff-toolbar">
         <div class="wg-diff-title-wrap">
           <button
@@ -792,35 +849,43 @@ export function DiffApp() {
       ) : (
         <div class="wg-diff-body">
           {showToc && (
-            <div class="wg-diff-toc">
-              {payload.files.map((file, idx) => {
-                const slash = file.path.lastIndexOf('/');
-                const fileName = slash === -1 ? file.path : file.path.slice(slash + 1);
-                const dirName = slash === -1 ? '' : file.path.slice(0, slash);
-                return (
-                  <button
-                    key={fileCardKey(file, idx)}
-                    ref={(el) => {
-                      tocItemRefs.current[idx] = el;
-                    }}
-                    class={`wg-toc-item ${safeIndex === idx ? 'active' : ''}`}
-                    title={file.path}
-                    onClick={() => jumpToFileIndex(idx, payload.files)}
-                  >
-                    <FileIcon path={file.path} />
-                    <div class="wg-toc-main">
-                      <span class="wg-toc-path">{fileName}</span>
-                      {dirName && <span class="wg-toc-dir">{dirName}</span>}
-                    </div>
-                    <span class="wg-toc-stats">
-                      {file.additions > 0 && <span class="wg-stat-add">+{file.additions}</span>}
-                      {file.deletions > 0 && <span class="wg-stat-del">-{file.deletions}</span>}
-                    </span>
-                    <span class={`wg-toc-status wg-status-${file.status}`}>{file.status}</span>
-                  </button>
-                );
-              })}
-            </div>
+            <>
+              <div class="wg-diff-toc" style={{ width: `${tocWidth}px` }}>
+                {payload.files.map((file, idx) => {
+                  const slash = file.path.lastIndexOf('/');
+                  const fileName = slash === -1 ? file.path : file.path.slice(slash + 1);
+                  const dirName = slash === -1 ? '' : file.path.slice(0, slash);
+                  return (
+                    <button
+                      key={fileCardKey(file, idx)}
+                      ref={(el) => {
+                        tocItemRefs.current[idx] = el;
+                      }}
+                      class={`wg-toc-item ${safeIndex === idx ? 'active' : ''}`}
+                      title={file.path}
+                      onClick={() => jumpToFileIndex(idx, payload.files)}
+                    >
+                      <FileIcon path={file.path} />
+                      <div class="wg-toc-main">
+                        <span class="wg-toc-path">{fileName}</span>
+                        {dirName && <span class="wg-toc-dir">{dirName}</span>}
+                      </div>
+                      <span class="wg-toc-stats">
+                        {file.additions > 0 && <span class="wg-stat-add">+{file.additions}</span>}
+                        {file.deletions > 0 && <span class="wg-stat-del">-{file.deletions}</span>}
+                      </span>
+                      <span class={`wg-toc-status wg-status-${file.status}`}>{file.status}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              <div
+                class={`wg-diff-resizer${resizingToc ? ' dragging' : ''}`}
+                title="拖动调整文件目录宽度（双击重置）"
+                onMouseDown={startTocResize}
+                onDblClick={resetTocWidth}
+              />
+            </>
           )}
 
           <div

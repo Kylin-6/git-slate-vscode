@@ -8,6 +8,12 @@
   overflow: hidden;
 }
 
+.wg-diff-root.resizing-toc,
+.wg-diff-root.resizing-toc * {
+  cursor: col-resize !important;
+  user-select: none !important;
+}
+
 .wg-diff-toolbar {
   display: flex;
   align-items: center;
@@ -90,11 +96,38 @@
 
 .wg-diff-toc {
   width: 248px;
+  min-width: 160px;
   flex-shrink: 0;
-  border-right: 1px solid var(--wg-border);
   background: var(--wg-bg-sidebar);
   overflow-y: auto;
   padding: 4px 0;
+}
+
+.wg-diff-resizer {
+  position: relative;
+  width: 5px;
+  margin: 0 -2px;
+  flex-shrink: 0;
+  cursor: col-resize;
+  z-index: 15;
+}
+
+.wg-diff-resizer::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 2px;
+  width: 1px;
+  background: var(--wg-border);
+  transition: width 0.12s ease, left 0.12s ease, background-color 0.12s ease;
+}
+
+.wg-diff-resizer:hover::before,
+.wg-diff-resizer.dragging::before {
+  left: 1px;
+  width: 2px;
+  background: var(--wg-sash);
 }
 
 .wg-toc-item {
