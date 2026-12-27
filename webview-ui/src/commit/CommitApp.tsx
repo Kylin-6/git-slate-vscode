@@ -225,56 +225,71 @@ export function CommitApp() {
     ]);
   };
 
-  const renderSyncButton = () => {
-    if (!snapshot || snapshot.isDetached) return null;
-    if (!snapshot.upstream) {
-      return (
+  const renderSyncButtons = () => {
+    if (!snapshot) return null;
+    const canPull = !snapshot.isDetached && Boolean(snapshot.upstream);
+    const needPublish = !snapshot.isDetached && !snapshot.upstream;
+
+    return (
+      <div class="wg-sync-group">
         <button
-          class="wg-sync-icon-btn accent"
+          class="wg-sync-pill"
           disabled={state.busy}
-          title="发布分支到远程仓库 (Publish Branch)"
-          onClick={() => vscode.postMessage({ type: 'syncAction', action: 'publish' })}
+          title="抓取远程最新状态 (Fetch)"
+          onClick={() => vscode.postMessage({ type: 'syncAction', action: 'fetch' })}
         >
-          <i class="codicon codicon-cloud-upload" />
+          <i class="codicon codicon-cloud-download" />
+          <span class="wg-sync-label">抓取</span>
         </button>
-      );
-    }
-    if (snapshot.ahead > 0 && snapshot.behind === 0) {
-      return (
+
         <button
-          class="wg-sync-icon-btn accent"
-          disabled={state.busy}
-          title={`推送 ${snapshot.ahead} 个提交到 ${snapshot.upstream}`}
-          onClick={() => vscode.postMessage({ type: 'syncAction', action: 'push' })}
-        >
-          <i class="codicon codicon-arrow-up" />
-          <span>{snapshot.ahead}</span>
-        </button>
-      );
-    }
-    if (snapshot.behind > 0) {
-      return (
-        <button
-          class="wg-sync-icon-btn accent"
-          disabled={state.busy}
-          title={`从 ${snapshot.upstream} 拉取 ${snapshot.behind} 个提交`}
+          class={`wg-sync-pill${snapshot.behind > 0 ? ' pull-pending' : ''}`}
+          disabled={state.busy || !canPull}
+          title={
+            snapshot.isDetached
+              ? '当前处于游离 HEAD 状态，无法拉取'
+              : !snapshot.upstream
+                ? '当前分支尚未关联远程分支'
+                : snapshot.behind > 0
+                  ? `从 ${snapshot.upstream} 拉取 ${snapshot.behind} 个提交 (Pull)`
+                  : `从 ${snapshot.upstream} 拉取 (Pull)`
+          }
           onClick={() => vscode.postMessage({ type: 'syncAction', action: 'pull' })}
         >
           <i class="codicon codicon-arrow-down" />
-          <span>{snapshot.behind}</span>
-          {snapshot.ahead > 0 && <span class="wg-sync-sub">↑{snapshot.ahead}</span>}
+          {snapshot.behind > 0 && <span class="wg-sync-count">{snapshot.behind}</span>}
+          <span class="wg-sync-label">拉取</span>
         </button>
-      );
-    }
-    return (
-      <button
-        class="wg-sync-icon-btn"
-        disabled={state.busy}
-        title={`已与 ${snapshot.upstream} 同步，点击抓取最新状态`}
-        onClick={() => vscode.postMessage({ type: 'syncAction', action: 'fetch' })}
-      >
-        <i class="codicon codicon-cloud-download" />
-      </button>
+
+        {needPublish ? (
+          <button
+            class="wg-sync-pill push-pending"
+            disabled={state.busy}
+            title="发布当前分支到远程仓库 (Publish Branch)"
+            onClick={() => vscode.postMessage({ type: 'syncAction', action: 'publish' })}
+          >
+            <i class="codicon codicon-cloud-upload" />
+            <span class="wg-sync-label">发布</span>
+          </button>
+        ) : (
+          <button
+            class={`wg-sync-pill${snapshot.ahead > 0 ? ' push-pending' : ''}`}
+            disabled={state.busy || snapshot.isDetached}
+            title={
+              snapshot.isDetached
+                ? '当前处于游离 HEAD 状态，无法推送'
+                : snapshot.ahead > 0
+                  ? `推送 ${snapshot.ahead} 个提交到 ${snapshot.upstream ?? '远程'} (Push)`
+                  : `推送到 ${snapshot.upstream ?? '远程'} (Push)`
+            }
+            onClick={() => vscode.postMessage({ type: 'syncAction', action: 'push' })}
+          >
+            <i class="codicon codicon-arrow-up" />
+            {snapshot.ahead > 0 && <span class="wg-sync-count">{snapshot.ahead}</span>}
+            <span class="wg-sync-label">推送</span>
+          </button>
+        )}
+      </div>
     );
   };
 
@@ -621,7 +636,7 @@ export function CommitApp() {
               <i class="codicon codicon-git-branch" />
               <span class="wg-branch-text">{snapshot.branch}</span>
             </div>
-            {renderSyncButton()}
+            {renderSyncButtons()}
           </div>
 
           <div class="wg-scroll-area">
