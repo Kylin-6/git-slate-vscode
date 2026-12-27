@@ -8,6 +8,7 @@ on:
 
 permissions:
   contents: write
+  id-token: write
 
 jobs:
   release:
@@ -36,8 +37,11 @@ jobs:
       - name: Run tests
         run: pnpm test
 
+      - name: Build production bundle
+        run: pnpm run build:prod
+
       - name: Package VSIX
-        run: pnpm run package
+        run: npx --yes @vscode/vsce@latest package --no-dependencies
 
       - name: Upload VSIX to GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
@@ -57,8 +61,9 @@ jobs:
         env:
           VSCE_PAT: ${{ secrets.VSCE_PAT }}
         run: |
-          if [ -z "$VSCE_PAT" ]; then
-            echo "VSCE_PAT secret is not configured; skipping Marketplace publish."
-            exit 0
+          VSIX=$(ls git-slate-*.vsix | head -n 1)
+          if [ -n "$VSCE_PAT" ]; then
+            npx --yes @vscode/vsce@latest publish --packagePath "$VSIX" --pat "$VSCE_PAT" --skip-duplicate
+          else
+            npx --yes @vscode/vsce@latest publish --packagePath "$VSIX" --oidc --skip-duplicate
           fi
-          pnpm dlx @vscode/vsce publish --no-dependencies --pat "$VSCE_PAT"
