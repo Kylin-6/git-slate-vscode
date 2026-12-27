@@ -2,8 +2,8 @@
   "name": "git-slate",
   "displayName": "GitSlate",
   "description": "%extension.description%",
-  "version": "0.5.0",
-  "publisher": "gitslate",
+  "version": "0.5.1",
+  "publisher": "Kylin6",
   "icon": "media/icon.png",
   "galleryBanner": {
     "color": "#172336",

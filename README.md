@@ -44,17 +44,17 @@
 ## 安装
 
 ### 方式一：VS Code 扩展商店
-在 VS Code 扩展视图中搜索 **`GitSlate`**（`gitslate.git-slate`）即可安装。
+在 VS Code 扩展视图中搜索 **`GitSlate`**（`Kylin6.git-slate`）即可安装。
 
 ### 方式二：从 GitHub Releases 下载 `.vsix` 安装
 前往 [GitHub Releases](https://github.com/Kylin-6/git-slate-vscode/releases) 下载最新 `git-slate-*.vsix`，然后执行：
 
 ```bash
 # 安装到默认配置文件
-code --install-extension git-slate-0.5.0.vsix
+code --install-extension git-slate-0.5.1.vsix
 
 # 若使用自定义 VS Code Profile
-code --profile "你的配置文件名" --install-extension git-slate-0.5.0.vsix
+code --profile "你的配置文件名" --install-extension git-slate-0.5.1.vsix
 ```
 
 安装完成后在 VS Code 中执行一次 **Developer: Reload Window** 即可生效。
