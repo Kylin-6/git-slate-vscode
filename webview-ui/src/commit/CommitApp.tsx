@@ -218,10 +218,8 @@ export function CommitApp() {
           }),
       },
       'sep',
-      { label: '抓取远程 (Fetch)', action: () => vscode.postMessage({ type: 'syncAction', action: 'fetch' }) },
-      { label: '拉取 (Pull)', action: () => vscode.postMessage({ type: 'syncAction', action: 'pull' }) },
-      { label: '推送 (Push)', action: () => vscode.postMessage({ type: 'syncAction', action: 'push' }) },
-      'sep',
+      { label: '新建分支...', action: () => vscode.postMessage({ type: 'branchCreate' }) },
+      { label: '新建工作树...', action: () => vscode.postMessage({ type: 'createWorktree' }) },
       { label: '清理失效工作树 (Prune)', action: () => vscode.postMessage({ type: 'pruneWorktrees' }) },
     ]);
   };

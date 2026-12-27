@@ -530,18 +530,6 @@ export function TimelinePane({
         label: '刷新时间线',
         action: () => postMessage({ type: 'timelineRefresh' }),
       },
-      {
-        label: '抓取远程 (Fetch)',
-        action: () => postMessage({ type: 'syncAction', action: 'fetch' }),
-      },
-      {
-        label: '拉取 (Pull)',
-        action: () => postMessage({ type: 'syncAction', action: 'pull' }),
-      },
-      {
-        label: '推送 (Push)',
-        action: () => postMessage({ type: 'syncAction', action: 'push' }),
-      },
     ]);
   };
 
@@ -715,7 +703,7 @@ export function TimelinePane({
           </button>
           <button
             class="wg-tl-hdr-btn"
-            title="更多操作（全部分支 / 刷新 / 同步）"
+            title="更多时间线选项（全部分支 / 选择分支 / 刷新）"
             disabled={busy}
             onClick={openMoreMenu}
           >
