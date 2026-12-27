@@ -8,6 +8,12 @@
   background: var(--wg-bg-sidebar);
 }
 
+.wg-commit-root.resizing-tl,
+.wg-commit-root.resizing-tl * {
+  cursor: ns-resize !important;
+  user-select: none !important;
+}
+
 .wg-topbar {
   display: flex;
   align-items: center;
@@ -167,12 +173,25 @@
   }
 }
 
+.wg-sidebar-body {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
 .wg-scroll-area {
-  flex: 1;
+  flex: 1 1 0;
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
-  padding-bottom: 6px;
+  padding-bottom: 4px;
+}
+
+.wg-scroll-area.with-timeline {
+  flex: 0 1 auto;
+  padding-bottom: 0;
 }
 
 .wg-section {

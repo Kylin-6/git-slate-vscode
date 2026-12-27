@@ -110,8 +110,6 @@ function IconHeadDot() {
 const ROW_HEIGHT = 23;
 const LANE_WIDTH = 11;
 const LEFT_PAD = 10;
-const STORAGE_HEIGHT_KEY = 'gitslate.timelinePaneHeight';
-const STORAGE_COLLAPSED_KEY = 'gitslate.timelinePaneCollapsed';
 
 const COLOR_LOCAL = 'var(--wg-dag-0, #569cd6)';
 const COLOR_BASE = 'var(--wg-dag-1, #73c991)';
@@ -364,41 +362,29 @@ function TimelineGraphCell({
 
 export type TimelineMenuItems = Array<{ label: string; action: () => void } | 'sep'>;
 
-function readSavedHeight(): number {
-  try {
-    const raw = window.localStorage.getItem(STORAGE_HEIGHT_KEY);
-    const n = raw ? Number(raw) : NaN;
-    if (Number.isFinite(n) && n >= 96 && n <= 680) return n;
-  } catch {
-    // ignore storage errors
-  }
-  return 240;
-}
-
-function readSavedCollapsed(): boolean {
-  try {
-    return window.localStorage.getItem(STORAGE_COLLAPSED_KEY) === '1';
-  } catch {
-    return false;
-  }
-}
-
 export function TimelinePane({
   timeline,
   headOid,
   busy,
+  collapsed,
+  dragging,
+  onToggleCollapsed,
+  onResizeStart,
+  onResizeReset,
   postMessage,
   onOpenMenu,
 }: {
   timeline: TimelineSidebarState;
   headOid: string | null;
   busy: boolean;
+  collapsed: boolean;
+  dragging: boolean;
+  onToggleCollapsed: () => void;
+  onResizeStart: (e: MouseEvent) => void;
+  onResizeReset: () => void;
   postMessage: (msg: CommitWebviewMessage) => void;
   onOpenMenu: (e: MouseEvent, items: TimelineMenuItems) => void;
 }) {
-  const [collapsed, setCollapsed] = useState<boolean>(readSavedCollapsed);
-  const [height, setHeight] = useState<number>(readSavedHeight);
-  const [dragging, setDragging] = useState(false);
   const [selectedHash, setSelectedHash] = useState<string | null>(null);
   const [showFilter, setShowFilter] = useState(false);
   const [filterQuery, setFilterQuery] = useState('');
@@ -460,52 +446,8 @@ export function TimelinePane({
     return { baseIdx: idx, baseLane: visibleCommits[idx].dag.lane };
   }, [visibleCommits, queryLower, timeline.branchScope, timeline.baseCommitHash]);
 
-  const toggleCollapsed = () => {
-    setCollapsed((prev) => {
-      const next = !prev;
-      try {
-        window.localStorage.setItem(STORAGE_COLLAPSED_KEY, next ? '1' : '0');
-      } catch {
-        // ignore
-      }
-      return next;
-    });
-  };
-
-  const startResize = (e: MouseEvent) => {
-    if (collapsed) return;
-    e.preventDefault();
-    const startY = e.clientY;
-    const startH = height;
-    setDragging(true);
-
-    const onMove = (ev: MouseEvent) => {
-      const delta = startY - ev.clientY;
-      const maxH = Math.max(140, window.innerHeight - 310);
-      const nextH = Math.max(96, Math.min(maxH, startH + delta));
-      setHeight(nextH);
-    };
-
-    const onUp = (ev: MouseEvent) => {
-      window.removeEventListener('mousemove', onMove);
-      window.removeEventListener('mouseup', onUp);
-      setDragging(false);
-      const delta = startY - ev.clientY;
-      const maxH = Math.max(140, window.innerHeight - 310);
-      const finalH = Math.max(96, Math.min(maxH, startH + delta));
-      try {
-        window.localStorage.setItem(STORAGE_HEIGHT_KEY, String(Math.round(finalH)));
-      } catch {
-        // ignore
-      }
-    };
-
-    window.addEventListener('mousemove', onMove);
-    window.addEventListener('mouseup', onUp);
-  };
-
   const focusHead = () => {
-    if (collapsed) toggleCollapsed();
+    if (collapsed) onToggleCollapsed();
     if (filterQuery) setFilterQuery('');
     const targetHash = headOid ?? commits[0]?.hash ?? null;
     if (targetHash) setSelectedHash(targetHash);
@@ -622,7 +564,7 @@ export function TimelinePane({
   };
 
   const toggleFilter = () => {
-    if (collapsed) toggleCollapsed();
+    if (collapsed) onToggleCollapsed();
     if (showFilter) {
       setShowFilter(false);
       setFilterQuery('');
@@ -640,19 +582,17 @@ export function TimelinePane({
         : timeline.branchScope;
 
   return (
-    <div
-      class={`wg-tl-pane${collapsed ? ' collapsed' : ''}${dragging ? ' dragging' : ''}`}
-      style={collapsed ? undefined : { height: `${height}px` }}
-    >
+    <div class={`wg-tl-pane${collapsed ? ' collapsed' : ''}${dragging ? ' dragging' : ''}`}>
       {!collapsed && (
         <div
           class="wg-tl-splitter"
-          title="拖动调整时间线高度"
-          onMouseDown={startResize}
+          title="拖动调整上下分栏比例（双击重置）"
+          onMouseDown={onResizeStart}
+          onDblClick={onResizeReset}
         />
       )}
 
-      <div class="wg-tl-header" onClick={toggleCollapsed}>
+      <div class="wg-tl-header" onClick={onToggleCollapsed}>
         <i class={`codicon ${collapsed ? 'codicon-chevron-right' : 'codicon-chevron-down'}`} />
         <span class="wg-tl-title">时间线</span>
         <button

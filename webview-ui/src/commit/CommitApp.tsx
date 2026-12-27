@@ -85,6 +85,29 @@ interface ContextMenuState {
   items: Array<{ label: string; action: () => void } | 'sep'>;
 }
 
+const TL_COLLAPSED_KEY = 'gitslate.timelinePaneCollapsed';
+const TOP_MAX_HEIGHT_KEY = 'gitslate.sidebarTopMaxHeight';
+
+function readSavedTimelineCollapsed(): boolean {
+  try {
+    return window.localStorage.getItem(TL_COLLAPSED_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function readSavedTopMaxHeight(): number | null {
+  try {
+    const raw = window.localStorage.getItem(TOP_MAX_HEIGHT_KEY);
+    if (!raw) return null;
+    const n = Number(raw);
+    if (Number.isFinite(n) && n >= 48 && n <= 1200) return n;
+  } catch {
+    // ignore storage errors
+  }
+  return null;
+}
+
 export function CommitApp() {
   const [state, setState] = useState<CommitSidebarState | null>(null);
   const [draft, setDraft] = useState('');
@@ -94,10 +117,69 @@ export function CommitApp() {
   const [showBranchSearch, setShowBranchSearch] = useState(false);
   const [remoteBranchesOpen, setRemoteBranchesOpen] = useState(false);
   const [collapsedBranchDirs, setCollapsedBranchDirs] = useState<Record<string, boolean>>({});
+  const [timelineCollapsed, setTimelineCollapsed] = useState<boolean>(readSavedTimelineCollapsed);
+  const [topMaxHeight, setTopMaxHeight] = useState<number | null>(readSavedTopMaxHeight);
+  const [resizingTimeline, setResizingTimeline] = useState(false);
   const [menu, setMenu] = useState<ContextMenuState | null>(null);
   const [toast, setToast] = useState<{ level: 'info' | 'error'; text: string } | null>(null);
+  const sidebarBodyRef = useRef<HTMLDivElement | null>(null);
+  const scrollAreaRef = useRef<HTMLDivElement | null>(null);
   const toastTimer = useRef<number | null>(null);
   const draftTimer = useRef<number | null>(null);
+
+  const toggleTimelineCollapsed = () => {
+    setTimelineCollapsed((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(TL_COLLAPSED_KEY, next ? '1' : '0');
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  };
+
+  const startTimelineResize = (e: MouseEvent) => {
+    if (timelineCollapsed) return;
+    e.preventDefault();
+    const startY = e.clientY;
+    const startTopH = scrollAreaRef.current?.getBoundingClientRect().height ?? 180;
+    const bodyH = sidebarBodyRef.current?.clientHeight ?? window.innerHeight - 240;
+    const clampTop = (raw: number) => {
+      const maxTop = Math.max(72, bodyH - 96);
+      return Math.max(48, Math.min(maxTop, Math.round(raw)));
+    };
+    setResizingTimeline(true);
+
+    const onMove = (ev: MouseEvent) => {
+      setTopMaxHeight(clampTop(startTopH + (ev.clientY - startY)));
+    };
+
+    const onUp = (ev: MouseEvent) => {
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+      setResizingTimeline(false);
+      const finalTop = clampTop(startTopH + (ev.clientY - startY));
+      setTopMaxHeight(finalTop);
+      try {
+        window.localStorage.setItem(TOP_MAX_HEIGHT_KEY, String(finalTop));
+      } catch {
+        // ignore
+      }
+    };
+
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+  };
+
+  const resetTimelineSplit = () => {
+    setTopMaxHeight(null);
+    try {
+      window.localStorage.removeItem(TOP_MAX_HEIGHT_KEY);
+    } catch {
+      // ignore
+    }
+  };
 
   useLayoutEffect(() => {
     const onMsg = (ev: MessageEvent<ExtToCommitWebviewMessage>) => {
@@ -544,7 +626,7 @@ export function CommitApp() {
   };
 
   return (
-    <div class="wg-commit-root">
+    <div class={`wg-commit-root${resizingTimeline ? ' resizing-tl' : ''}`}>
       <div class="wg-topbar">
         {state.repos.length > 1 ? (
           <DropdownSelect
@@ -637,7 +719,21 @@ export function CommitApp() {
             {renderSyncButtons()}
           </div>
 
-          <div class="wg-scroll-area">
+          <div class="wg-sidebar-body" ref={sidebarBodyRef}>
+            <div
+              ref={scrollAreaRef}
+              class={`wg-scroll-area${timelineCollapsed ? '' : ' with-timeline'}`}
+              style={
+                timelineCollapsed
+                  ? undefined
+                  : {
+                      maxHeight:
+                        topMaxHeight !== null
+                          ? `min(${topMaxHeight}px, calc(100% - 96px))`
+                          : '52%',
+                    }
+              }
+            >
             {(snapshot.operationState || snapshot.changes.some((c) => c.conflicted)) && (
               <div class="wg-conflict-banner">
                 <div class="wg-conflict-head">
@@ -1285,9 +1381,15 @@ export function CommitApp() {
             timeline={state.timeline}
             headOid={snapshot.headOid}
             busy={state.busy}
+            collapsed={timelineCollapsed}
+            dragging={resizingTimeline}
+            onToggleCollapsed={toggleTimelineCollapsed}
+            onResizeStart={startTimelineResize}
+            onResizeReset={resetTimelineSplit}
             postMessage={(msg) => vscode.postMessage(msg)}
             onOpenMenu={openMenu}
           />
+          </div>
 
           <div class="wg-commit-dock">
             <div class="wg-amend-row">
