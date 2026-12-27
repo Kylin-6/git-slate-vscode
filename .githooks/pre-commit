@@ -1,0 +1,11 @@
+#!/usr/bin/env sh
+# Fast pre-commit typecheck guard when TypeScript sources are staged
+
+STAGED_TS=$(git diff --cached --name-only --diff-filter=ACMR | grep -E '\.(ts|tsx)$' || true)
+
+if [ -n "$STAGED_TS" ]; then
+  echo "[pre-commit] Running TypeScript typecheck..."
+  pnpm run typecheck || exit 1
+fi
+
+exit 0

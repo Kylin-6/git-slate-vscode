@@ -1,5 +1,9 @@
 .vscode/
 .vscode-test/
+.github/
+.githooks/
+.gitattributes
+CONTRIBUTING.md
 node_modules/
 src/
 webview-ui/

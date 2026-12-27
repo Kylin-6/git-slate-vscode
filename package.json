@@ -218,6 +218,7 @@
     "typecheck": "tsc --noEmit && tsc -p webview-ui/tsconfig.json --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
+    "prepare": "git rev-parse --is-inside-work-tree >/dev/null 2>&1 && git config core.hooksPath .githooks || true",
     "package": "pnpm dlx @vscode/vsce package --no-dependencies",
     "vscode:prepublish": "npm run build:prod"
   },
