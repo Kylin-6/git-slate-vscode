@@ -1,6 +1,7 @@
 # GitSlate for VS Code
 
 [![CI](https://github.com/Kylin-6/git-slate-vscode/actions/workflows/ci.yml/badge.svg)](https://github.com/Kylin-6/git-slate-vscode/actions/workflows/ci.yml)
+[![VS Code Marketplace](https://img.shields.io/visual-studio-marketplace/v/Kylin6.git-slate?label=VS%20Code%20Marketplace&logo=visual-studio-code)](https://marketplace.visualstudio.com/items?itemName=Kylin6.git-slate)
 [![Release](https://img.shields.io/github/v/release/Kylin-6/git-slate-vscode?label=release)](https://github.com/Kylin-6/git-slate-vscode/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 
@@ -51,10 +52,10 @@
 
 ```bash
 # 安装到默认配置文件
-code --install-extension git-slate-0.5.1.vsix
+code --install-extension git-slate-0.5.2.vsix
 
 # 若使用自定义 VS Code Profile
-code --profile "你的配置文件名" --install-extension git-slate-0.5.1.vsix
+code --profile "你的配置文件名" --install-extension git-slate-0.5.2.vsix
 ```
 
 安装完成后在 VS Code 中执行一次 **Developer: Reload Window** 即可生效。
