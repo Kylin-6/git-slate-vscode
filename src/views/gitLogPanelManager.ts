@@ -1,3 +1,4 @@
+import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import type {
@@ -445,6 +446,19 @@ export class GitLogPanelManager implements vscode.Disposable {
 
       case 'openFile': {
         const fullPath = path.join(repo.root, msg.path);
+        const exists = await fs
+          .access(fullPath)
+          .then(() => true)
+          .catch(() => false);
+        if (!exists) {
+          const branch = this.store.getSnapshot(repo.id)?.branch;
+          const branchLabel = branch ? ` (${branch})` : '';
+          this.postToast(
+            'info',
+            `当前分支${branchLabel}工作区中不存在 ${msg.path}（该文件属于其他分支或历史提交，可能已删除或重命名）`,
+          );
+          break;
+        }
         const doc = await vscode.workspace.openTextDocument(vscode.Uri.file(fullPath));
         await vscode.window.showTextDocument(doc, { preview: false });
         break;

@@ -1,3 +1,4 @@
+import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import type {
@@ -334,6 +335,27 @@ export class CombinedDiffManager implements vscode.Disposable {
 
         case 'openFileAtLine': {
           const fullPath = path.join(repoRoot, msg.path);
+          const exists = await fs
+            .access(fullPath)
+            .then(() => true)
+            .catch(() => false);
+          if (!exists) {
+            const repo = this.store.findRepoForPath(repoRoot);
+            const branch = repo ? this.store.getSnapshot(repo.id)?.branch : undefined;
+            const branchLabel = branch ? ` (${branch})` : '';
+            const file = this.ctx.lastPayload?.files.find((f) => f.path === msg.path);
+            let notice: string;
+            if (this.ctx.mode === 'commit' || this.ctx.mode === 'range') {
+              notice =
+                file?.status === 'D'
+                  ? `无法跳转：${msg.path} 已在该历史提交中被删除`
+                  : `当前分支${branchLabel}工作区中不存在 ${msg.path}（该文件属于其他分支或历史提交，可能已删除或重命名）`;
+            } else {
+              notice = `当前工作区中不存在 ${msg.path}（该文件已被删除或移动）`;
+            }
+            this.postMessage({ type: 'toast', level: 'info', text: notice });
+            break;
+          }
           const doc = await vscode.workspace.openTextDocument(vscode.Uri.file(fullPath));
           const editor = await vscode.window.showTextDocument(doc, { preview: false });
           const targetLine = Math.max(0, Math.min(msg.line - 1, doc.lineCount - 1));

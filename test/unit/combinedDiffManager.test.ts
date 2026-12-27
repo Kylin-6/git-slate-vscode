@@ -3,7 +3,7 @@ import type { Uri } from 'vscode';
 import type { DiffWebviewMessage, ExtToDiffWebviewMessage } from '../../src/shared/protocol.js';
 import type { RepoStore } from '../../src/state/store.js';
 import { CombinedDiffManager } from '../../src/views/combinedDiffManager.js';
-import { getWorkingCombinedDiff, parseUnifiedDiff } from '../../src/git/diff.js';
+import { getCommitCombinedDiff, getWorkingCombinedDiff, parseUnifiedDiff } from '../../src/git/diff.js';
 
 let receive: (msg: DiffWebviewMessage) => void;
 let snapshot: (event: { repoRoot: string }) => void;
@@ -35,6 +35,7 @@ vi.mock('../../src/git/operations.js', () => ({ stagePaths: vi.fn() }));
 vi.mock('../../src/git/diff.js', async (original) => ({
   ...await original<typeof import('../../src/git/diff.js')>(),
   getWorkingCombinedDiff: vi.fn(),
+  getCommitCombinedDiff: vi.fn(),
 }));
 
 const payload = {
@@ -94,5 +95,35 @@ describe('combined diff webview', () => {
     expect(getWorkingCombinedDiff).toHaveBeenCalledTimes(2);
     receive(request);
     expect(messages.filter((msg) => msg.type === 'file')).toHaveLength(1);
+  });
+
+  it('shows a clear branch/history notice instead of raw FS error when opening a missing file in commit diff', async () => {
+    vi.mocked(getCommitCombinedDiff).mockResolvedValueOnce({
+      mode: 'commit',
+      repoRoot: '/nonexistent-repo-path-gitslate-test',
+      title: 'Commit abc1234',
+      subtitle: 'past branch commit',
+      commitHash: 'abc1234',
+      defaultLayout: 'unified',
+      totalAdditions: 1,
+      totalDeletions: 0,
+      files: parseUnifiedDiff('diff --git a/Tools/build.lua b/Tools/build.lua\n@@ -0,0 +1 @@\n+print(1)\n', false),
+    });
+
+    await manager.openCommitDiff('/nonexistent-repo-path-gitslate-test', 'abc1234');
+    receive({ type: 'ready' });
+    receive({ type: 'openFileAtLine', path: 'Tools/build.lua', line: 1 });
+
+    await vi.waitFor(() => {
+      expect(messages.some((msg) => msg.type === 'toast')).toBe(true);
+    });
+    const toast = messages.find((msg) => msg.type === 'toast');
+    expect(toast).toMatchObject({
+      type: 'toast',
+      level: 'info',
+    });
+    expect((toast as { text: string }).text).toContain('Tools/build.lua');
+    expect((toast as { text: string }).text).toContain('其他分支或历史提交');
+    expect((toast as { text: string }).text).not.toContain('cannot open file://');
   });
 });

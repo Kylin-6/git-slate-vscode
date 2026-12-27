@@ -1,3 +1,4 @@
+import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import type {
@@ -412,6 +413,14 @@ export class CommitViewProvider implements vscode.WebviewViewProvider, vscode.Di
 
       case 'openFile': {
         const fullPath = path.join(repo.root, msg.path);
+        const exists = await fs
+          .access(fullPath)
+          .then(() => true)
+          .catch(() => false);
+        if (!exists) {
+          this.postToast('info', `当前工作区中不存在 ${msg.path}（该文件已被删除或移动）`);
+          break;
+        }
         const doc = await vscode.workspace.openTextDocument(vscode.Uri.file(fullPath));
         await vscode.window.showTextDocument(doc, { preview: false });
         break;
