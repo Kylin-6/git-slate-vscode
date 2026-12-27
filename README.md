@@ -1,5 +1,9 @@
 # GitSlate for VS Code
 
+[![CI](https://github.com/Kylin-6/git-slate-vscode/actions/workflows/ci.yml/badge.svg)](https://github.com/Kylin-6/git-slate-vscode/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/Kylin-6/git-slate-vscode?label=release)](https://github.com/Kylin-6/git-slate-vscode/releases)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
+
 轻量、完全免费、原生适配当前 VS Code 主题的高信息密度一体化 Git 工作台。  
 纯 TypeScript + Preact + 系统 `git` CLI 驱动，无重型后台服务、无付费墙，开箱即用。
 
@@ -39,7 +43,11 @@
 
 ## 安装
 
-### 通过 `.vsix` 安装
+### 方式一：VS Code 扩展商店
+在 VS Code 扩展视图中搜索 **`GitSlate`**（`gitslate.git-slate`）即可安装。
+
+### 方式二：从 GitHub Releases 下载 `.vsix` 安装
+前往 [GitHub Releases](https://github.com/Kylin-6/git-slate-vscode/releases) 下载最新 `git-slate-*.vsix`，然后执行：
 
 ```bash
 # 安装到默认配置文件

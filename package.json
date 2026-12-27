@@ -10,9 +10,13 @@
     "theme": "dark"
   },
   "license": "MIT",
+  "homepage": "https://github.com/Kylin-6/git-slate-vscode#readme",
   "repository": {
     "type": "git",
-    "url": "https://github.com/gitslate/git-slate-vscode"
+    "url": "https://github.com/Kylin-6/git-slate-vscode"
+  },
+  "bugs": {
+    "url": "https://github.com/Kylin-6/git-slate-vscode/issues"
   },
   "engines": {
     "vscode": "^1.85.0"
@@ -220,6 +224,7 @@
     "test:watch": "vitest",
     "prepare": "git rev-parse --is-inside-work-tree >/dev/null 2>&1 && git config core.hooksPath .githooks || true",
     "package": "pnpm dlx @vscode/vsce package --no-dependencies",
+    "publish": "pnpm dlx @vscode/vsce publish --no-dependencies",
     "vscode:prepublish": "npm run build:prod"
   },
   "devDependencies": {
