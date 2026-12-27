@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useState } from 'preact/hooks';
 import type {
   CommitChangedFile,
   CommitDetail,
@@ -154,6 +154,10 @@ export function CommitDetailPane({
   const [treeView, setTreeView] = useState(false);
   const [collapsedDirs, setCollapsedDirs] = useState<Record<string, boolean>>({});
 
+  useEffect(() => {
+    setBodyExpanded(false);
+  }, [commitDetail?.hash]);
+
   const filesForList: CommitChangedFile[] = useMemo(() => {
     if (mode === 'commit' && commitDetail) return commitDetail.files;
     if (mode === 'range' && rangeDetail) return rangeDetail.files;
@@ -191,7 +195,7 @@ export function CommitDetailPane({
         key={file.path}
         class="wg-detail-file-row"
         style={{ paddingLeft: `${indentPx}px` }}
-        title={`${file.origPath ? `${file.origPath} → ` : ''}${file.path}\n双击打开差异`}
+        title={`${file.origPath ? `${file.origPath} → ` : ''}${file.path}\n单击打开差异`}
         onClick={() => openFileDiff(file.path)}
       >
         <FileIcon path={file.path} />
@@ -442,7 +446,10 @@ export function CommitDetailPane({
             {commitDetail.containingBranches.length > 0 && (
               <div class="wg-detail-kv">
                 <span class="wg-detail-k">所在分支</span>
-                <span class="wg-detail-v wg-detail-branches">
+                <span
+                  class="wg-detail-v wg-detail-branches"
+                  title={commitDetail.containingBranches.join(', ')}
+                >
                   {commitDetail.containingBranches.slice(0, 4).join(', ')}
                   {commitDetail.containingBranches.length > 4
                     ? ` +${commitDetail.containingBranches.length - 4}`

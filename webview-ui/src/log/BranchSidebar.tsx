@@ -130,7 +130,7 @@ export function BranchSidebar({
           onInput={(e) => setQuery((e.currentTarget as HTMLInputElement).value)}
         />
         {query && (
-          <button class="wg-icon-btn" title="清除" onClick={() => setQuery('')}>
+          <button class="wg-input-clear" title="清除" onClick={() => setQuery('')}>
             <i class="codicon codicon-close" />
           </button>
         )}

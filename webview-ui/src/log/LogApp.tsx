@@ -10,6 +10,7 @@ import type {
   RangeCompareDetail,
 } from '../../../src/shared/protocol';
 import { getVsCodeApi } from '../common/vscodeApi';
+import { DropdownSelect, type DropdownOption } from '../common/DropdownSelect';
 import { BranchSidebar } from './BranchSidebar';
 import { CommitDetailPane, mergeRefBadges } from './CommitDetailPane';
 import { DagCell, ROW_HEIGHT } from './DagCell';
@@ -345,6 +346,74 @@ export function LogApp() {
     setMenu({ x: Math.max(4, x), y: Math.max(4, y), items });
   };
 
+  const repoOptions: DropdownOption[] = useMemo(
+    () =>
+      (state?.repos ?? []).map((r) => ({
+        value: r.id,
+        label: r.name,
+        icon: 'codicon-repo',
+      })),
+    [state?.repos],
+  );
+
+  const branchOptions: DropdownOption[] = useMemo(() => {
+    const opts: DropdownOption[] = [{ value: '', label: '全部' }];
+    if (!state) return opts;
+    for (const b of state.refs.localBranches) {
+      opts.push({
+        value: b.name,
+        label: b.name,
+        group: '本地分支',
+        icon: 'codicon-git-branch',
+        description: b.isCurrent ? '当前' : undefined,
+      });
+    }
+    for (const b of state.refs.remoteBranches) {
+      opts.push({
+        value: b.name,
+        label: b.name,
+        group: '远程分支',
+        icon: 'codicon-cloud',
+      });
+    }
+    return opts;
+  }, [state?.refs.localBranches, state?.refs.remoteBranches]);
+
+  const authorOptions: DropdownOption[] = useMemo(() => {
+    const opts: DropdownOption[] = [{ value: '', label: '全部' }];
+    if (!state) return opts;
+    for (const a of state.refs.authors) {
+      opts.push({ value: a, label: a, icon: 'codicon-account' });
+    }
+    return opts;
+  }, [state?.refs.authors]);
+
+  const dateOptions: DropdownOption[] = useMemo(
+    () => [
+      { value: 'all', label: '全部' },
+      { value: 'today', label: '今天' },
+      { value: '7d', label: '7 天内' },
+      { value: '30d', label: '30 天内' },
+      { value: '1y', label: '一年内' },
+    ],
+    [],
+  );
+
+  const hasActiveFilter = Boolean(
+    state &&
+      (state.filter.search ||
+        state.filter.branch ||
+        state.filter.author ||
+        state.filter.date !== 'all' ||
+        state.filter.path),
+  );
+
+  const clearAllFilters = () => {
+    setSearchText('');
+    setPathText('');
+    updateFilter({ search: '', branch: '', author: '', date: 'all', path: '' });
+  };
+
   if (!state) {
     return <div class="wg-empty">正在加载 Git 日志...</div>;
   }
@@ -374,25 +443,19 @@ export function LogApp() {
 
   return (
     <div class="wg-log-root">
-      {/* Single-row flat filter bar matching Winc */}
+      {/* Single-row flat filter bar */}
       <div class="wg-log-toolbar">
         {state.repos.length > 1 && (
-          <select
-            class="wg-log-repo-select"
+          <DropdownSelect
             value={state.activeRepoId ?? ''}
-            onChange={(e) =>
-              vscode.postMessage({
-                type: 'selectRepo',
-                repoId: (e.currentTarget as HTMLSelectElement).value,
-              })
-            }
-          >
-            {state.repos.map((r) => (
-              <option key={r.id} value={r.id}>
-                {r.name}
-              </option>
-            ))}
-          </select>
+            options={repoOptions}
+            triggerIcon="codicon-repo"
+            searchable={state.repos.length > 6}
+            searchPlaceholder="筛选仓库..."
+            title="切换 Git 仓库"
+            minMenuWidth={180}
+            onChange={(repoId) => vscode.postMessage({ type: 'selectRepo', repoId })}
+          />
         )}
 
         <div class="wg-log-search-box">
@@ -405,7 +468,7 @@ export function LogApp() {
           />
           {searchText && (
             <button
-              class="wg-icon-btn"
+              class="wg-input-clear"
               title="清除搜索"
               onClick={() => {
                 setSearchText('');
@@ -418,66 +481,50 @@ export function LogApp() {
         </div>
 
         <div class="wg-filter-chips">
-          <select
-            class={`wg-chip-select ${state.filter.branch ? 'active' : ''}`}
+          <DropdownSelect
+            prefix="分支"
             value={state.filter.branch}
+            options={branchOptions}
+            active={Boolean(state.filter.branch)}
+            searchPlaceholder="搜索本地或远程分支..."
             title="按分支筛选"
-            onChange={(e) => updateFilter({ branch: (e.currentTarget as HTMLSelectElement).value })}
-          >
-            <option value="">分支 全部</option>
-            {state.refs.localBranches.map((b) => (
-              <option key={`l:${b.name}`} value={b.name}>
-                分支 {b.name}
-              </option>
-            ))}
-            {state.refs.remoteBranches.map((b) => (
-              <option key={`r:${b.name}`} value={b.name}>
-                远程 {b.name}
-              </option>
-            ))}
-          </select>
+            minMenuWidth={240}
+            onChange={(branch) => updateFilter({ branch })}
+          />
 
-          <select
-            class={`wg-chip-select ${state.filter.author ? 'active' : ''}`}
+          <DropdownSelect
+            prefix="作者"
             value={state.filter.author}
+            options={authorOptions}
+            active={Boolean(state.filter.author)}
+            searchPlaceholder="搜索作者..."
             title="按作者筛选"
-            onChange={(e) => updateFilter({ author: (e.currentTarget as HTMLSelectElement).value })}
-          >
-            <option value="">作者 全部</option>
-            {state.refs.authors.map((a) => (
-              <option key={a} value={a}>
-                作者 {a}
-              </option>
-            ))}
-          </select>
+            minMenuWidth={200}
+            onChange={(author) => updateFilter({ author })}
+          />
 
-          <select
-            class={`wg-chip-select ${state.filter.date !== 'all' ? 'active' : ''}`}
+          <DropdownSelect
+            prefix="日期"
             value={state.filter.date}
-            title="按日期筛选"
-            onChange={(e) =>
-              updateFilter({
-                date: (e.currentTarget as HTMLSelectElement).value as DateFilterPreset,
-              })
-            }
-          >
-            <option value="all">日期 全部</option>
-            <option value="today">日期 今天</option>
-            <option value="7d">日期 7天</option>
-            <option value="30d">日期 30天</option>
-            <option value="1y">日期 一年</option>
-          </select>
+            options={dateOptions}
+            active={state.filter.date !== 'all'}
+            searchable={false}
+            title="按日期范围筛选"
+            minMenuWidth={140}
+            onChange={(date) => updateFilter({ date: date as DateFilterPreset })}
+          />
 
           <div class={`wg-path-chip ${pathText ? 'active' : ''}`} title="按文件或目录路径筛选">
+            <i class="codicon codicon-file-directory" />
             <input
               type="text"
-              placeholder="路径 全部"
+              placeholder="路径"
               value={pathText}
               onInput={(e) => handlePathInput((e.currentTarget as HTMLInputElement).value)}
             />
             {pathText && (
               <button
-                class="wg-icon-btn"
+                class="wg-input-clear"
                 title="清除路径"
                 onClick={() => {
                   setPathText('');
@@ -488,6 +535,17 @@ export function LogApp() {
               </button>
             )}
           </div>
+
+          {hasActiveFilter && (
+            <button
+              class="wg-clear-filters-btn"
+              title="重置所有筛选条件"
+              onClick={clearAllFilters}
+            >
+              <i class="codicon codicon-clear-all" />
+              <span>重置</span>
+            </button>
+          )}
         </div>
 
         <div class="wg-log-toolbar-right">
@@ -605,29 +663,48 @@ export function LogApp() {
                         isSelected={isSelected}
                       />
 
-                      {/* Subject first — straight left edge like Winc */}
-                      <div class="wg-commit-subject-wrap">{commit.subject}</div>
+                      {/* Subject first — straight left edge */}
+                      <div
+                        class={`wg-commit-subject-wrap${
+                          commit.refs.some((r) => r.isCurrent) ? ' head' : ''
+                        }`}
+                      >
+                        {commit.subject}
+                      </div>
 
                       {/* Ref badges right-aligned before author */}
                       {shownRefs.length > 0 && (
                         <div class="wg-commit-badges">
-                          {shownRefs.map((r) => (
-                            <span
-                              key={`${r.type}:${r.name}`}
-                              class={`wg-badge wg-badge-${r.isCurrent ? 'current' : r.type}`}
-                              title={r.syncedRemote ? `${r.name} (${r.syncedRemote})` : r.name}
-                            >
-                              {r.type === 'remote' && <i class="codicon codicon-cloud" />}
-                              {r.type === 'tag' && <i class="codicon codicon-tag" />}
-                              {r.type === 'local' && <i class="codicon codicon-git-branch" />}
-                              <span>{r.name}</span>
-                              {r.syncedRemote && (
-                                <span class="wg-badge-remote-sub">{r.syncedRemote}</span>
-                              )}
-                            </span>
-                          ))}
+                          {shownRefs.map((r) => {
+                            const isShort = r.name.length <= 6 && !r.syncedRemote;
+                            return (
+                              <span
+                                key={`${r.type}:${r.name}`}
+                                class={`wg-badge wg-badge-${r.isCurrent ? 'current' : r.type}${
+                                  isShort ? ' wg-badge-short' : ''
+                                }`}
+                                title={r.syncedRemote ? `${r.name} (${r.syncedRemote})` : r.name}
+                              >
+                                {r.type === 'remote' && <i class="codicon codicon-cloud" />}
+                                {r.type === 'tag' && <i class="codicon codicon-tag" />}
+                                {r.type === 'local' && <i class="codicon codicon-git-branch" />}
+                                <span class="wg-badge-label">{r.name}</span>
+                                {r.syncedRemote && (
+                                  <span class="wg-badge-remote-sub">{r.syncedRemote}</span>
+                                )}
+                              </span>
+                            );
+                          })}
                           {hiddenCount > 0 && (
-                            <span class="wg-badge wg-badge-more">+{hiddenCount}</span>
+                            <span
+                              class="wg-badge wg-badge-more"
+                              title={mergedRefs
+                                .slice(2)
+                                .map((r) => r.name)
+                                .join('\n')}
+                            >
+                              +{hiddenCount}
+                            </span>
                           )}
                         </div>
                       )}
