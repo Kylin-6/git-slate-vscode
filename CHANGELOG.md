@@ -5,6 +5,23 @@ All notable changes to **GitSlate** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.0] - 2026-12-27
+
+### Added
+- **Sidebar Branch Bar Sync Pills**: Direct one-click `抓取 (Fetch)`, `拉取 (Pull)`, and `推送 / 发布 (Push / Publish)` pill buttons with live ahead/behind counts and responsive container-query layout.
+- **Redesigned Timeline Toolbar & Inline Commit Filter**: Labeled GitSlate pill buttons (`[⑂ 自动 ▾]`, `[🔍 筛选]`, `[○ HEAD]`, `[日志 ↗]`, `[···]`) plus real-time inline commit filtering inside the sidebar timeline.
+- **Custom Searchable `DropdownSelect`**: Replaced all native OS `<select>` elements across Git Log (repo, branch, author, date filters) and Commit Sidebar with a theme-native searchable dropdown component and one-click filter reset.
+- **Diff Viewer Drag-Resizable TOC & Scroll-Spy**: Drag-resizable left file directory divider (persisted width, double-click reset) and automatic TOC highlight synchronization while scrolling in `全部` mode.
+
+### Changed
+- Removed redundant Fetch / Pull / Push entries from sidebar and timeline overflow menus.
+- Replaced native HTML `title` attributes across all webviews with a global opaque VS Code theme tooltip controller to prevent transparent ghost popups on Linux/Wayland.
+
+### Fixed
+- Prevented Timeline row hover actions from overlapping/clipping branch pills, protected short branch names (e.g. `main`), and added an opaque commit hover card.
+- Fixed Git Log ref badge right-edge clipping, `HEAD` bold styling, detail body fold state reset on commit switch, and inline input clear button sizing.
+- Replaced raw VS Code filesystem error messages when jumping to files from historical commits or other branches with clear Chinese branch/history notices.
+
 ## [0.4.0] - 2026-12-27
 
 ### Added
