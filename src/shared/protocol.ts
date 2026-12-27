@@ -1,0 +1,395 @@
+export type CommitMode = 'changelist' | 'staged';
+export type FileViewMode = 'flat' | 'tree';
+export type DiffLayoutMode = 'unified' | 'split';
+
+export type DisplayStatus = 'M' | 'A' | 'D' | 'R' | 'U' | 'C' | '!';
+
+export interface FileChange {
+  path: string;
+  origPath?: string;
+  indexStatus: string;
+  workTreeStatus: string;
+  status: DisplayStatus;
+  untracked: boolean;
+  staged: boolean;
+  unstaged: boolean;
+  conflicted: boolean;
+  additions: number;
+  deletions: number;
+  isBinary: boolean;
+}
+
+export interface WorktreeInfo {
+  path: string;
+  name: string;
+  head: string;
+  branch: string | null;
+  detached: boolean;
+  isMain: boolean;
+  isCurrent: boolean;
+  isMerged: boolean;
+  changeCount: number;
+}
+
+export interface LastCommitInfo {
+  hash: string;
+  shortHash: string;
+  subject: string;
+  author: string;
+  timestamp: number;
+  relativeTime: string;
+}
+
+export interface RepoSummary {
+  id: string;
+  name: string;
+  root: string;
+}
+
+export type RepoOperationType = 'merge' | 'rebase' | 'cherry-pick' | 'revert';
+
+export interface RepoOperationState {
+  type: RepoOperationType;
+  label: string;
+  canSkip: boolean;
+  conflictCount: number;
+}
+
+export interface RepoStatusSnapshot {
+  repoId: string;
+  repoRoot: string;
+  repoName: string;
+  branch: string;
+  headOid: string | null;
+  upstream: string | null;
+  ahead: number;
+  behind: number;
+  isDetached: boolean;
+  changes: FileChange[];
+  untracked: FileChange[];
+  worktrees: WorktreeInfo[];
+  stashes: GitStashItem[];
+  localBranches: GitBranchItem[];
+  remoteBranches: GitBranchItem[];
+  operationState: RepoOperationState | null;
+  lastCommit: LastCommitInfo | null;
+  totalAdditions: number;
+  totalDeletions: number;
+  updatedAt: number;
+}
+
+export interface CommitSidebarState {
+  repos: RepoSummary[];
+  activeRepoId: string | null;
+  snapshot: RepoStatusSnapshot | null;
+  commitMode: CommitMode;
+  viewMode: FileViewMode;
+  selectedPaths: string[];
+  draftMessage: string;
+  amend: boolean;
+  busy: boolean;
+  busyMessage?: string;
+  toast?: { type: 'info' | 'error'; text: string };
+  timeline: TimelineSidebarState;
+}
+
+export type CommitWebviewMessage =
+  | { type: 'ready' }
+  | { type: 'refresh' }
+  | { type: 'selectRepo'; repoId: string }
+  | { type: 'setCommitMode'; mode: CommitMode }
+  | { type: 'setViewMode'; mode: FileViewMode }
+  | { type: 'toggleSelect'; paths: string[]; selected: boolean }
+  | { type: 'setSelectedPaths'; paths: string[] }
+  | { type: 'updateDraft'; message: string }
+  | { type: 'setAmend'; amend: boolean }
+  | { type: 'commit'; message: string; push: boolean; amend: boolean; paths: string[] }
+  | { type: 'undoLastCommit' }
+  | { type: 'syncAction'; action: 'publish' | 'push' | 'pull' | 'fetch' }
+  | { type: 'stagePaths'; paths: string[] }
+  | { type: 'unstagePaths'; paths: string[] }
+  | { type: 'discardPaths'; paths: string[]; untracked?: boolean }
+  | { type: 'addToGitignore'; path: string }
+  | { type: 'openFile'; path: string }
+  | { type: 'openCombinedDiff'; focusPath?: string; stagedOnly?: boolean }
+  | { type: 'openCommitDiff'; hash: string }
+  | { type: 'openGitLog'; pathFilter?: string; branchFilter?: string }
+  | { type: 'openFileHistory'; path: string }
+  | { type: 'switchBranchQuickPick' }
+  | { type: 'branchCheckout'; name: string; isRemote?: boolean }
+  | { type: 'branchCreate'; fromRef?: string }
+  | { type: 'branchDelete'; name: string }
+  | { type: 'branchRename'; name: string }
+  | { type: 'branchMerge'; name: string }
+  | { type: 'branchRebase'; name: string }
+  | { type: 'openMergeEditor'; path: string }
+  | { type: 'conflictAction'; opType: RepoOperationType; action: 'continue' | 'skip' | 'abort' }
+  | { type: 'stashCreate' }
+  | { type: 'stashApply'; ref: string }
+  | { type: 'stashPop'; ref: string }
+  | { type: 'stashDrop'; ref: string }
+  | { type: 'openWorktree'; worktreePath: string; newWindow: boolean }
+  | { type: 'createWorktree' }
+  | { type: 'removeWorktree'; worktreePath: string }
+  | { type: 'pruneWorktrees' }
+  | { type: 'copyText'; text: string }
+  | { type: 'timelineSelectBranch' }
+  | { type: 'timelineToggleAll' }
+  | { type: 'timelineRefresh' }
+  | { type: 'timelineLoadMore' }
+  | { type: 'timelineOpenCommitDiff'; hash: string }
+  | { type: 'timelineOpenRangeDiff'; fromHash: string; toHash?: string }
+  | { type: 'timelineOpenInGitLog'; hash: string }
+  | { type: 'timelineCheckout'; ref: string }
+  | { type: 'timelineCreateBranch'; hash: string }
+  | { type: 'timelineCherryPick'; hash: string }
+  | { type: 'timelineRevert'; hash: string }
+  | { type: 'timelineReset'; hash: string; mode: ResetMode }
+  | { type: 'timelineCreateTag'; hash: string };
+
+export type ExtToCommitWebviewMessage =
+  | { type: 'state'; state: CommitSidebarState }
+  | { type: 'toast'; level: 'info' | 'error'; text: string };
+
+export interface DiffLine {
+  type: 'context' | 'add' | 'delete' | 'noNewline';
+  content: string;
+  oldLine: number | null;
+  newLine: number | null;
+}
+
+export interface DiffHunk {
+  id: string;
+  header: string;
+  oldStart: number;
+  oldLines: number;
+  newStart: number;
+  newLines: number;
+  lines: DiffLine[];
+}
+
+export interface DiffFile {
+  path: string;
+  origPath?: string;
+  status: DisplayStatus;
+  isBinary: boolean;
+  isTooLarge: boolean;
+  sizeKB?: number;
+  isUntracked: boolean;
+  staged: boolean;
+  additions: number;
+  deletions: number;
+  hunks: DiffHunk[];
+  deferred?: { revision: number; rows: number };
+}
+
+export interface CombinedDiffPayload {
+  repoRoot: string;
+  title: string;
+  subtitle: string;
+  mode: 'working' | 'staged' | 'commit' | 'range';
+  commitHash?: string;
+  compareToHash?: string;
+  focusPath?: string;
+  defaultLayout: DiffLayoutMode;
+  files: DiffFile[];
+  totalAdditions: number;
+  totalDeletions: number;
+}
+
+export type DiffWebviewMessage =
+  | { type: 'loadFile'; revision: number; index: number }
+  | { type: 'ready' }
+  | { type: 'refresh' }
+  | { type: 'openFileAtLine'; path: string; line: number }
+  | { type: 'stageHunk'; filePath: string; hunkId: string; staged: boolean }
+  | { type: 'discardHunk'; filePath: string; hunkId: string; staged: boolean }
+  | { type: 'stageLines'; filePath: string; hunkId: string; lineIndices: number[]; staged: boolean }
+  | { type: 'discardLines'; filePath: string; hunkId: string; lineIndices: number[]; staged: boolean }
+  | { type: 'stageFile'; filePath: string; staged: boolean }
+  | { type: 'discardFile'; filePath: string; isUntracked: boolean };
+
+export type ExtToDiffWebviewMessage =
+  | { type: 'file'; revision: number; index: number; file: DiffFile }
+  | { type: 'payload'; payload: CombinedDiffPayload }
+  | { type: 'syntaxTheme'; vars: Record<string, string> }
+  | { type: 'focusFile'; path: string }
+  | { type: 'toast'; level: 'info' | 'error'; text: string };
+
+// ===== Phase 2: Git Log Panel Protocol =====
+
+export type DateFilterPreset = 'all' | 'today' | '7d' | '30d' | '1y';
+
+export interface GitLogFilter {
+  search: string;
+  branch: string; // '' = all branches
+  author: string; // '' = all authors
+  date: DateFilterPreset;
+  path: string; // '' = all paths
+}
+
+export interface GitBranchItem {
+  name: string;
+  fullName: string;
+  commitHash: string;
+  isCurrent: boolean;
+  isRemote: boolean;
+  upstream?: string;
+  ahead: number;
+  behind: number;
+}
+
+export interface GitTagItem {
+  name: string;
+  commitHash: string;
+}
+
+export interface GitStashItem {
+  ref: string; // e.g. stash@{0}
+  hash: string;
+  message: string;
+  relativeTime: string;
+}
+
+export interface GitRefsSummary {
+  localBranches: GitBranchItem[];
+  remoteBranches: GitBranchItem[];
+  tags: GitTagItem[];
+  stashes: GitStashItem[];
+  authors: string[];
+}
+
+export interface GitLogRefBadge {
+  name: string;
+  type: 'head' | 'local' | 'remote' | 'tag';
+  isCurrent?: boolean;
+}
+
+export interface DagEdge {
+  fromLane: number;
+  toLane: number;
+  colorIndex: number;
+}
+
+export interface DagRowLayout {
+  lane: number;
+  colorIndex: number;
+  maxLanes: number;
+  incoming: DagEdge[];
+  outgoing: DagEdge[];
+  passThrough: DagEdge[];
+}
+
+export interface GitLogCommitRow {
+  hash: string;
+  shortHash: string;
+  parents: string[];
+  subject: string;
+  author: string;
+  authorMail: string;
+  timestamp: number;
+  relativeTime: string;
+  refs: GitLogRefBadge[];
+  dag: DagRowLayout;
+}
+
+export interface CommitChangedFile {
+  path: string;
+  origPath?: string;
+  status: DisplayStatus;
+  additions: number;
+  deletions: number;
+  isBinary: boolean;
+}
+
+export interface CommitDetail {
+  hash: string;
+  shortHash: string;
+  parents: string[];
+  subject: string;
+  body: string;
+  author: string;
+  authorMail: string;
+  timestamp: number;
+  exactTime: string;
+  relativeTime: string;
+  containingBranches: string[];
+  refs: GitLogRefBadge[];
+  files: CommitChangedFile[];
+  totalAdditions: number;
+  totalDeletions: number;
+}
+
+export interface RangeCompareDetail {
+  fromHash: string;
+  fromShortHash: string;
+  toHash: string;
+  toShortHash: string;
+  files: CommitChangedFile[];
+  totalAdditions: number;
+  totalDeletions: number;
+}
+
+export interface GitLogPanelState {
+  repos: RepoSummary[];
+  activeRepoId: string | null;
+  repoRoot: string | null;
+  repoName: string;
+  refs: GitRefsSummary;
+  filter: GitLogFilter;
+  commits: GitLogCommitRow[];
+  hasMore: boolean;
+  totalLoaded: number;
+  totalCount: number | null;
+  uncommittedCount: number;
+  uncommittedFiles: FileChange[];
+  loading: boolean;
+  loadingMore: boolean;
+  highlightHash?: string;
+}
+
+export type ResetMode = 'soft' | 'mixed' | 'hard';
+
+export type LogWebviewMessage =
+  | { type: 'ready' }
+  | { type: 'refresh' }
+  | { type: 'selectRepo'; repoId: string }
+  | { type: 'setFilter'; filter: GitLogFilter }
+  | { type: 'loadMore' }
+  | { type: 'selectCommit'; hash: string }
+  | { type: 'compareCommits'; hashA: string; hashB: string }
+  | { type: 'openCommitDiff'; hash: string; focusPath?: string }
+  | { type: 'openRangeDiff'; fromHash: string; toHash?: string; focusPath?: string }
+  | { type: 'openWorkingDiff'; focusPath?: string }
+  | { type: 'openFile'; path: string }
+  | { type: 'checkout'; ref: string }
+  | { type: 'createBranch'; hash: string }
+  | { type: 'cherryPick'; hash: string }
+  | { type: 'revert'; hash: string }
+  | { type: 'reset'; hash: string; mode: ResetMode }
+  | { type: 'createTag'; hash: string }
+  | { type: 'stashApply'; ref: string }
+  | { type: 'stashPop'; ref: string }
+  | { type: 'stashDrop'; ref: string }
+  | { type: 'copyText'; text: string };
+
+export type ExtToLogWebviewMessage =
+  | { type: 'totalCount'; count: number }
+  | { type: 'state'; state: GitLogPanelState }
+  | { type: 'commitDetail'; detail: CommitDetail }
+  | { type: 'rangeDetail'; detail: RangeCompareDetail }
+  | { type: 'focusCommit'; hash: string }
+  | { type: 'toast'; level: 'info' | 'error'; text: string };
+
+// ===== Sidebar Timeline View Protocol =====
+
+export type TimelineBranchScope = 'auto' | 'all' | string;
+
+export interface TimelineSidebarState {
+  branchScope: TimelineBranchScope;
+  baseCommitHash: string | null;
+  commits: GitLogCommitRow[];
+  hasMore: boolean;
+  loading: boolean;
+  loadingMore: boolean;
+}

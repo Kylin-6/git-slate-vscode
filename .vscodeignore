@@ -1,0 +1,15 @@
+.vscode/
+.vscode-test/
+node_modules/
+src/
+webview-ui/
+test/
+esbuild.mjs
+tsconfig.json
+vitest.config.ts
+pnpm-workspace.yaml
+pnpm-lock.yaml
+PLAN.md
+media/icon.svg
+**/*.map
+*.vsix

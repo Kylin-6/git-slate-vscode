@@ -1,0 +1,236 @@
+{
+  "name": "git-slate",
+  "displayName": "GitSlate",
+  "description": "%extension.description%",
+  "version": "0.4.0",
+  "publisher": "gitslate",
+  "icon": "media/icon.png",
+  "galleryBanner": {
+    "color": "#172336",
+    "theme": "dark"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/gitslate/git-slate-vscode"
+  },
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "SCM Providers",
+    "Visualization",
+    "Other"
+  ],
+  "keywords": [
+    "git",
+    "git log",
+    "git graph",
+    "blame",
+    "diff",
+    "worktree",
+    "changelist",
+    "scm"
+  ],
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "main": "./dist/extension.js",
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "gitslate",
+          "title": "GitSlate",
+          "icon": "media/gitslate-activity.svg"
+        }
+      ]
+    },
+    "views": {
+      "gitslate": [
+        {
+          "type": "webview",
+          "id": "gitslate.commitView",
+          "name": "%view.commitView.name%"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "gitslate.refresh",
+        "title": "%cmd.refresh%",
+        "category": "GitSlate",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "gitslate.openCombinedDiff",
+        "title": "%cmd.openCombinedDiff%",
+        "category": "GitSlate",
+        "icon": "$(diff-multiple)"
+      },
+      {
+        "command": "gitslate.openCommitDiff",
+        "title": "%cmd.openCommitDiff%",
+        "category": "GitSlate"
+      },
+      {
+        "command": "gitslate.openGitLog",
+        "title": "%cmd.openGitLog%",
+        "category": "GitSlate",
+        "icon": "$(git-commit)"
+      },
+      {
+        "command": "gitslate.undoLastCommit",
+        "title": "%cmd.undoLastCommit%",
+        "category": "GitSlate"
+      },
+      {
+        "command": "gitslate.copyCommitHash",
+        "title": "%cmd.copyCommitHash%",
+        "category": "GitSlate"
+      },
+      {
+        "command": "gitslate.toggleInlineBlame",
+        "title": "%cmd.toggleInlineBlame%",
+        "category": "GitSlate"
+      },
+      {
+        "command": "gitslate.switchWorktree",
+        "title": "%cmd.switchWorktree%",
+        "category": "GitSlate",
+        "icon": "$(folder-library)"
+      },
+      {
+        "command": "gitslate.switchBranch",
+        "title": "%cmd.switchBranch%",
+        "category": "GitSlate",
+        "icon": "$(git-branch)"
+      },
+      {
+        "command": "gitslate.openFileHistory",
+        "title": "%cmd.openFileHistory%",
+        "category": "GitSlate",
+        "icon": "$(history)"
+      },
+      {
+        "command": "gitslate.createStash",
+        "title": "%cmd.createStash%",
+        "category": "GitSlate",
+        "icon": "$(archive)"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "gitslate.openGitLog",
+        "key": "alt+shift+g",
+        "mac": "alt+shift+g"
+      },
+      {
+        "command": "gitslate.openCombinedDiff",
+        "key": "alt+shift+d",
+        "mac": "alt+shift+d"
+      },
+      {
+        "command": "gitslate.switchBranch",
+        "key": "alt+shift+b",
+        "mac": "alt+shift+b"
+      },
+      {
+        "command": "gitslate.switchWorktree",
+        "key": "alt+shift+w",
+        "mac": "alt+shift+w"
+      }
+    ],
+    "menus": {
+      "editor/context": [
+        {
+          "command": "gitslate.openFileHistory",
+          "group": "navigation@99"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "gitslate.openFileHistory",
+          "group": "navigation@99"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "GitSlate",
+      "properties": {
+        "gitslate.inlineBlame.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "%cfg.inlineBlame.enabled%"
+        },
+        "gitslate.commitMode": {
+          "type": "string",
+          "enum": [
+            "changelist",
+            "staged"
+          ],
+          "enumDescriptions": [
+            "%cfg.commitMode.changelist%",
+            "%cfg.commitMode.staged%"
+          ],
+          "default": "changelist",
+          "description": "%cfg.commitMode%"
+        },
+        "gitslate.diff.defaultLayout": {
+          "type": "string",
+          "enum": [
+            "unified",
+            "split"
+          ],
+          "default": "unified",
+          "description": "%cfg.diff.defaultLayout%"
+        },
+        "gitslate.diff.maxFileSizeKB": {
+          "type": "number",
+          "default": 512,
+          "minimum": 64,
+          "maximum": 4096,
+          "description": "%cfg.diff.maxFileSizeKB%"
+        },
+        "gitslate.worktree.copyIgnoredFiles": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            ".clangd",
+            "compile_commands.json",
+            ".env"
+          ],
+          "description": "%cfg.worktree.copyIgnoredFiles%"
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build:ext": "node esbuild.mjs",
+    "build:ext:prod": "node esbuild.mjs --production",
+    "build:webview": "vite build --config webview-ui/vite.config.ts",
+    "build": "npm run build:ext && npm run build:webview",
+    "build:prod": "npm run build:ext:prod && npm run build:webview",
+    "watch:ext": "node esbuild.mjs --watch",
+    "watch:webview": "vite build --config webview-ui/vite.config.ts --watch",
+    "typecheck": "tsc --noEmit && tsc -p webview-ui/tsconfig.json --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "package": "pnpm dlx @vscode/vsce package --no-dependencies",
+    "vscode:prepublish": "npm run build:prod"
+  },
+  "devDependencies": {
+    "@preact/preset-vite": "^2.9.3",
+    "@types/node": "^22.10.0",
+    "@types/vscode": "^1.85.0",
+    "@vscode/codicons": "^0.0.36",
+    "esbuild": "^0.24.2",
+    "highlight.js": "^11.13.0",
+    "preact": "^10.25.4",
+    "typescript": "^5.7.3",
+    "vite": "^6.0.11",
+    "vitest": "^3.0.4"
+  }
+}

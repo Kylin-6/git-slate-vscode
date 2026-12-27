@@ -1,0 +1,22 @@
+{
+  "extension.description": "轻量、免费、高信息密度的一体化 Git 管理扩展：勾选局部提交、+N -M 统计、工作树管理、行内 Blame、合并 Diff 与三栏独立窗口 Git 日志。",
+  "view.commitView.name": "提交与变更",
+  "cmd.refresh": "刷新",
+  "cmd.openCombinedDiff": "打开合并差异 (Combined Diff)",
+  "cmd.openCommitDiff": "查看提交差异",
+  "cmd.openGitLog": "打开 Git 日志",
+  "cmd.undoLastCommit": "撤销上次提交 (Soft Reset)",
+  "cmd.copyCommitHash": "复制提交号",
+  "cmd.toggleInlineBlame": "切换行内 Blame",
+  "cmd.switchWorktree": "切换 / 管理工作树 (Worktree)",
+  "cmd.switchBranch": "切换 / 新建分支",
+  "cmd.openFileHistory": "查看文件历史 (File History)",
+  "cmd.createStash": "贮藏当前更改 (Stash)",
+  "cfg.inlineBlame.enabled": "在当前光标行尾显示行内 Git Blame 信息。",
+  "cfg.commitMode": "侧边栏提交工作流模式。",
+  "cfg.commitMode.changelist": "勾选直接提交（Changelist 风格，不污染原有暂存区）",
+  "cfg.commitMode.staged": "传统暂存区模式（Staged / Unstaged）",
+  "cfg.diff.defaultLayout": "Combined Diff 默认布局（统一视图或并排对比）。",
+  "cfg.diff.maxFileSizeKB": "单文件 Diff 自动降级保护阈值（KB）。",
+  "cfg.worktree.copyIgnoredFiles": "新建工作树时自动从当前工作树复制的本地忽略文件列表。"
+}

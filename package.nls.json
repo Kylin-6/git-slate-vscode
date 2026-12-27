@@ -1,0 +1,22 @@
+{
+  "extension.description": "Lightweight, free, high-density all-in-one Git workflow for VS Code: partial checkbox commits, +N -M stats, worktree manager, inline blame, combined diff, and 3-column Git Log.",
+  "view.commitView.name": "Changes & Commit",
+  "cmd.refresh": "Refresh",
+  "cmd.openCombinedDiff": "Open Combined Diff",
+  "cmd.openCommitDiff": "View Commit Diff",
+  "cmd.openGitLog": "Open Git Log",
+  "cmd.undoLastCommit": "Undo Last Commit (Soft Reset)",
+  "cmd.copyCommitHash": "Copy Commit Hash",
+  "cmd.toggleInlineBlame": "Toggle Inline Blame",
+  "cmd.switchWorktree": "Switch / Manage Worktrees",
+  "cmd.switchBranch": "Switch / Create Branch",
+  "cmd.openFileHistory": "View File History",
+  "cmd.createStash": "Stash Current Changes",
+  "cfg.inlineBlame.enabled": "Show inline Git Blame annotation at the end of the active cursor line.",
+  "cfg.commitMode": "Sidebar commit workflow mode.",
+  "cfg.commitMode.changelist": "Checkbox partial commit (Changelist style, does not pollute your Git index)",
+  "cfg.commitMode.staged": "Traditional staging area (Staged / Unstaged)",
+  "cfg.diff.defaultLayout": "Default layout for Combined Diff (unified or split).",
+  "cfg.diff.maxFileSizeKB": "Single-file diff size guard threshold in KB.",
+  "cfg.worktree.copyIgnoredFiles": "Local ignored files to copy automatically when creating a new worktree."
+}

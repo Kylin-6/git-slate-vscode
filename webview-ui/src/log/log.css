@@ -1,0 +1,902 @@
+.wg-log-root {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  width: 100%;
+  background: var(--vscode-editor-background);
+  color: var(--vscode-editor-foreground);
+  overflow: hidden;
+  position: relative;
+}
+
+/* Single-row flat filter bar matching Winc */
+.wg-log-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 10px;
+  border-bottom: 1px solid var(--vscode-panel-border);
+  background: var(--vscode-editor-background);
+  flex-shrink: 0;
+  flex-wrap: nowrap;
+  overflow: hidden;
+}
+
+.wg-log-repo-select {
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 4px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--vscode-foreground);
+  font-size: 12px;
+  font-weight: 600;
+  max-width: 140px;
+  outline: none;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.wg-log-repo-select:hover {
+  background: var(--vscode-toolbar-hoverBackground);
+}
+
+.wg-log-search-box {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 4px;
+  border: 1px solid transparent;
+  background: var(--vscode-input-background);
+  color: var(--vscode-input-foreground);
+  min-width: 120px;
+  width: 210px;
+  flex-shrink: 1;
+}
+
+.wg-log-search-box:focus-within {
+  border-color: var(--vscode-focusBorder);
+}
+
+.wg-log-search-box .codicon {
+  font-size: 12px;
+  color: var(--vscode-descriptionForeground);
+}
+
+.wg-log-search-box input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  font-size: 12px;
+  user-select: text;
+}
+
+.wg-filter-chips {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-wrap: nowrap;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.wg-chip-select {
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 4px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--vscode-descriptionForeground);
+  font-size: 12px;
+  max-width: 132px;
+  outline: none;
+  cursor: pointer;
+}
+
+.wg-chip-select:hover {
+  background: var(--vscode-toolbar-hoverBackground);
+  color: var(--vscode-foreground);
+}
+
+.wg-chip-select option {
+  background: var(--vscode-dropdown-background);
+  color: var(--vscode-dropdown-foreground);
+}
+
+.wg-chip-select.active {
+  background: var(--vscode-toolbar-hoverBackground);
+  color: var(--vscode-textLink-foreground);
+  font-weight: 600;
+}
+
+.wg-path-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 4px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--vscode-descriptionForeground);
+  font-size: 12px;
+  width: 96px;
+  transition: width 0.14s ease, background 0.12s;
+}
+
+.wg-path-chip:hover {
+  background: var(--vscode-toolbar-hoverBackground);
+}
+
+.wg-path-chip:focus-within,
+.wg-path-chip.active {
+  background: var(--vscode-input-background);
+  border-color: var(--vscode-focusBorder);
+  color: var(--vscode-foreground);
+  width: 165px;
+}
+
+.wg-path-chip input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  font-size: 12px;
+  user-select: text;
+}
+
+.wg-log-toolbar-right {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.wg-commit-count {
+  font-size: 11px;
+  color: var(--vscode-descriptionForeground);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.wg-log-panes {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.wg-resizer {
+  width: 3px;
+  cursor: col-resize;
+  background: transparent;
+  border-left: 1px solid var(--wg-border);
+  flex-shrink: 0;
+  transition: background-color 0.12s ease;
+}
+
+.wg-resizer:hover,
+.wg-resizer.dragging {
+  background: var(--wg-sash);
+}
+
+/* Left column: Branch Sidebar */
+.wg-log-left {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: var(--vscode-sideBar-background);
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.wg-ref-search-wrap {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin: 6px 8px 4px;
+  padding: 0 6px;
+  height: 24px;
+  border-radius: 4px;
+  border: 1px solid transparent;
+  background: var(--vscode-input-background);
+  flex-shrink: 0;
+}
+
+.wg-ref-search-wrap:focus-within {
+  border-color: var(--vscode-focusBorder);
+}
+
+.wg-ref-search-wrap .codicon {
+  font-size: 12px;
+  color: var(--vscode-descriptionForeground);
+}
+
+.wg-ref-search {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  font-size: 12px;
+  user-select: text;
+}
+
+.wg-ref-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 2px 0 12px;
+}
+
+.wg-ref-section {
+  margin-top: 2px;
+}
+
+.wg-ref-sec-header {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 10px 0 8px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--vscode-descriptionForeground);
+  cursor: pointer;
+}
+
+.wg-ref-sec-header:hover {
+  background: var(--vscode-list-hoverBackground);
+  color: var(--vscode-foreground);
+}
+
+.wg-ref-sec-title {
+  flex: 1;
+  min-width: 0;
+}
+
+.wg-ref-sec-count {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--vscode-descriptionForeground);
+  font-variant-numeric: tabular-nums;
+}
+
+.wg-ref-dir {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 23px;
+  padding-right: 8px;
+  font-size: 12px;
+  color: var(--vscode-descriptionForeground);
+  cursor: pointer;
+}
+
+.wg-ref-dir:hover {
+  background: var(--vscode-list-hoverBackground);
+  color: var(--vscode-foreground);
+}
+
+.wg-ref-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 23px;
+  padding-right: 10px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.wg-ref-row:hover {
+  background: var(--vscode-list-hoverBackground);
+}
+
+.wg-ref-row.active {
+  background: var(--vscode-list-activeSelectionBackground);
+  color: var(--vscode-list-activeSelectionForeground);
+}
+
+.wg-ref-check {
+  color: var(--wg-accent);
+}
+
+.wg-ref-name {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wg-ref-name.current {
+  font-weight: 600;
+}
+
+.wg-ref-counts {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--wg-font-sm);
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Center column: Virtualized DAG List */
+.wg-log-center {
+  flex: 1;
+  min-width: 280px;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+  background: var(--vscode-editor-background);
+}
+
+.wg-uncommitted-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 24px;
+  padding: 0 12px;
+  border-bottom: 1px dashed var(--vscode-panel-border);
+  font-size: 12px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.wg-uncommitted-row:hover {
+  background: var(--vscode-list-hoverBackground);
+}
+
+.wg-uncommitted-row.selected {
+  background: var(--vscode-list-activeSelectionBackground);
+  color: var(--vscode-list-activeSelectionForeground);
+}
+
+.wg-uncommitted-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  border: 1.6px solid var(--vscode-gitDecoration-modifiedResourceForeground, #e2c08d);
+  flex-shrink: 0;
+  margin-left: 1px;
+}
+
+.wg-uncommitted-count {
+  font-size: 11px;
+  color: var(--vscode-descriptionForeground);
+}
+
+.wg-vlist-viewport {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  position: relative;
+  outline: none;
+}
+
+.wg-vlist-spacer {
+  position: relative;
+  width: 100%;
+}
+
+.wg-commit-row {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: var(--wg-row-h);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-right: 12px;
+  font-size: var(--wg-font-md);
+  cursor: pointer;
+  --wg-log-row-bg: var(--wg-bg-editor);
+  background: var(--wg-log-row-bg);
+}
+
+.wg-commit-row:hover {
+  --wg-log-row-bg: var(--wg-bg-hover);
+}
+
+.wg-commit-row.selected {
+  --wg-log-row-bg: var(--wg-bg-active);
+  color: var(--wg-fg-active);
+}
+
+.wg-commit-row.compare-secondary {
+  --wg-log-row-bg: var(--wg-bg-inactive-sel);
+  outline: 1px dashed var(--wg-focus);
+  outline-offset: -1px;
+}
+
+.wg-dag-node-halo {
+  fill: var(--wg-log-row-bg);
+}
+
+.wg-commit-row.highlighted {
+  animation: wg-flash 1.4s ease-out;
+}
+
+@keyframes wg-flash {
+  0% {
+    background: rgba(55, 148, 255, 0.45);
+  }
+  100% {
+    background: var(--vscode-list-activeSelectionBackground);
+  }
+}
+
+.wg-dag-svg {
+  flex-shrink: 0;
+  display: block;
+}
+
+/* Subject left-aligned straight edge; badges right-aligned before author */
+.wg-commit-subject-wrap {
+  flex: 1;
+  min-width: 80px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wg-commit-badges {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  flex-shrink: 0;
+  max-width: 44%;
+  overflow: hidden;
+}
+
+.wg-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 17px;
+  padding: 0 5px;
+  border-radius: var(--wg-radius-sm);
+  border: 1px solid transparent;
+  font-size: var(--wg-font-xs);
+  font-weight: 500;
+  white-space: nowrap;
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1;
+}
+
+.wg-badge > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wg-badge .codicon {
+  font-size: 10.5px;
+  flex-shrink: 0;
+}
+
+.wg-badge-current {
+  background: var(--vscode-button-background, #264f78);
+  color: var(--vscode-button-foreground, #ffffff);
+  font-weight: 600;
+}
+
+.wg-badge-local,
+.wg-badge-head {
+  background: color-mix(in srgb, var(--wg-accent) 14%, transparent);
+  border-color: color-mix(in srgb, var(--wg-accent) 30%, transparent);
+  color: var(--wg-accent);
+}
+
+.wg-badge-remote {
+  background: color-mix(in srgb, var(--wg-mint) 14%, transparent);
+  border-color: color-mix(in srgb, var(--wg-mint) 30%, transparent);
+  color: var(--wg-mint);
+}
+
+.wg-badge-tag {
+  background: color-mix(in srgb, var(--wg-amber) 15%, transparent);
+  border-color: color-mix(in srgb, var(--wg-amber) 32%, transparent);
+  color: var(--wg-amber);
+}
+
+.wg-badge-more {
+  background: color-mix(in srgb, var(--wg-fg) 10%, transparent);
+  color: var(--wg-fg-muted);
+  padding: 0 4px;
+}
+
+.wg-commit-row.selected .wg-badge:not(.wg-badge-current) {
+  background: color-mix(in srgb, var(--wg-fg-active) 16%, transparent);
+  border-color: color-mix(in srgb, var(--wg-fg-active) 32%, transparent);
+  color: var(--wg-fg-active);
+}
+
+.wg-badge-remote-sub {
+  opacity: 0.65;
+  margin-left: 2px;
+  font-size: 10px;
+}
+
+.wg-commit-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  font-size: 11px;
+  color: var(--vscode-descriptionForeground);
+}
+
+.wg-commit-row.selected .wg-commit-meta {
+  color: inherit;
+  opacity: 0.9;
+}
+
+.wg-avatar-sm {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  font-size: 9px;
+  font-weight: 700;
+  color: #ffffff;
+  flex-shrink: 0;
+}
+
+.wg-author-name {
+  width: 72px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wg-commit-time {
+  width: 72px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.wg-load-more-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 32px;
+  font-size: 12px;
+  color: var(--vscode-descriptionForeground);
+}
+
+/* Right column: Winc-style flat flowing Commit Detail Pane */
+.wg-log-right {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: var(--vscode-editor-background);
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.wg-detail-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--vscode-panel-border);
+  flex-shrink: 0;
+}
+
+.wg-detail-hash-group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.wg-detail-label {
+  font-size: 12px;
+  color: var(--vscode-descriptionForeground);
+  white-space: nowrap;
+}
+
+.wg-hash-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 4px;
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-size: 12px;
+}
+
+.wg-hash-pill:hover {
+  background: var(--vscode-toolbar-hoverBackground);
+}
+
+.wg-detail-hash-accent {
+  color: var(--vscode-textLink-foreground, #3794ff);
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-weight: 600;
+}
+
+.wg-hash-pill .codicon {
+  font-size: 12px;
+  color: var(--vscode-descriptionForeground);
+}
+
+.wg-hash-pill:hover .codicon {
+  color: var(--vscode-textLink-foreground);
+}
+
+.wg-detail-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.wg-detail-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+.wg-detail-info {
+  padding: 12px 14px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.wg-detail-subject {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.45;
+  user-select: text;
+  word-break: break-word;
+}
+
+.wg-detail-body-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.wg-detail-body {
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: var(--vscode-font-family);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--vscode-descriptionForeground);
+  user-select: text;
+}
+
+.wg-link-btn {
+  align-self: flex-start;
+  font-size: 11px;
+  color: var(--vscode-textLink-foreground);
+  padding: 2px 0;
+}
+
+.wg-link-btn:hover {
+  text-decoration: underline;
+}
+
+.wg-detail-refs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 2px;
+}
+
+.wg-detail-meta-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: 4px;
+  font-size: 12px;
+}
+
+.wg-detail-author-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.wg-detail-author-name-flat {
+  font-weight: 500;
+  white-space: nowrap;
+  user-select: text;
+}
+
+.wg-detail-author-mail-flat {
+  color: var(--vscode-descriptionForeground);
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  user-select: text;
+}
+
+.wg-detail-time-line {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--vscode-descriptionForeground);
+  font-variant-numeric: tabular-nums;
+}
+
+.wg-detail-time-rel {
+  opacity: 0.78;
+}
+
+.wg-detail-kv {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  font-size: 12px;
+  min-width: 0;
+}
+
+.wg-detail-k {
+  color: var(--vscode-descriptionForeground);
+  width: 52px;
+  flex-shrink: 0;
+}
+
+.wg-detail-v {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.wg-parent-link {
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-size: 12px;
+  color: var(--vscode-textLink-foreground);
+}
+
+.wg-parent-link:hover {
+  text-decoration: underline;
+}
+
+.wg-detail-branches {
+  color: var(--vscode-foreground);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: block;
+}
+
+.wg-detail-files-section {
+  border-top: 1px solid var(--vscode-panel-border);
+  margin-top: 4px;
+}
+
+.wg-detail-files-section.focused {
+  box-shadow: inset 2px 0 0 var(--vscode-focusBorder);
+}
+
+.wg-detail-files-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 12px 4px 14px;
+  font-size: 12px;
+  color: var(--vscode-descriptionForeground);
+}
+
+.wg-detail-files-list {
+  padding-bottom: 10px;
+}
+
+.wg-detail-file-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding-right: 10px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.wg-detail-file-row:hover {
+  background: var(--vscode-list-hoverBackground);
+}
+
+/* Winc 5-block proportional diffstat */
+.wg-stat-with-bars {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex-shrink: 0;
+}
+
+.wg-stat-nums {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.wg-diffstat-bars {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+}
+
+.wg-diffstat-sq {
+  width: 6px;
+  height: 6px;
+  border-radius: 1px;
+}
+
+.wg-diffstat-sq.add {
+  background: var(--vscode-gitDecoration-addedResourceForeground, #73c991);
+}
+
+.wg-diffstat-sq.del {
+  background: var(--vscode-gitDecoration-deletedResourceForeground, #f14c4c);
+}
+
+.wg-diffstat-sq.empty {
+  background: rgba(128, 128, 128, 0.28);
+}
+
+/* Bottom keycap hint bar matching Winc */
+.wg-detail-footer {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 10px;
+  border-top: 1px solid var(--vscode-panel-border);
+  font-size: 11px;
+  color: var(--vscode-descriptionForeground);
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.wg-detail-footer kbd {
+  display: inline-flex;
+  align-items: center;
+  height: 17px;
+  padding: 0 5px;
+  border-radius: 3px;
+  font-family: var(--vscode-font-family);
+  font-size: 10px;
+  color: var(--vscode-foreground);
+  background: var(--vscode-keybindingLabel-background, rgba(128, 128, 128, 0.18));
+  border: 1px solid var(--vscode-keybindingLabel-border, rgba(128, 128, 128, 0.3));
+  box-shadow: inset 0 -1px 0 var(--vscode-keybindingLabel-bottomBorder, rgba(0, 0, 0, 0.25));
+}
+
+.wg-footer-dot {
+  opacity: 0.5;
+}

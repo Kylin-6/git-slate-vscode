@@ -1,0 +1,396 @@
+import * as fs from 'node:fs/promises';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { runGit } from '../../src/git/runner.js';
+import { getRepoStatus } from '../../src/git/status.js';
+import {
+  checkoutBranch,
+  checkoutRef,
+  commitSelectedPaths,
+  createBranchAt,
+  createTagAt,
+  deleteBranch,
+  getLastCommit,
+  listStashes,
+  mergeBranch,
+  renameBranch,
+  resetToCommit,
+  revertCommit,
+  stagePaths,
+  stashApply,
+  stashDrop,
+  stashPop,
+  stashPush,
+  undoLastCommit,
+} from '../../src/git/operations.js';
+import { addWorktree, listWorktrees, removeWorktree } from '../../src/git/worktree.js';
+import {
+  applyHunkAction,
+  applyLineAction,
+  getWorkingCombinedDiff,
+  getCommitCombinedDiff,
+} from '../../src/git/diff.js';
+import { detectRepoOperation, runConflictOperation } from '../../src/git/conflict.js';
+import { getGitRefsSummary, listBranches } from '../../src/git/branch.js';
+import {
+  getCommitDetail,
+  getCommitLogPage,
+  getRangeCompareDetail,
+  getTimelineLogPage,
+  resolveTimelineBaseCommit,
+} from '../../src/git/log.js';
+
+describe('real git workflow integration', () => {
+  let tmpBase: string;
+  let repoRoot: string;
+
+  beforeEach(async () => {
+    tmpBase = await fs.mkdtemp(path.join(os.tmpdir(), 'gitslate-test-'));
+    repoRoot = path.join(tmpBase, 'repo');
+    await fs.mkdir(repoRoot);
+    await runGit(['init', '-b', 'main'], { cwd: repoRoot });
+    await runGit(['config', 'user.name', 'Test User'], { cwd: repoRoot });
+    await runGit(['config', 'user.email', 'test@example.com'], { cwd: repoRoot });
+
+    await fs.writeFile(path.join(repoRoot, 'a.txt'), 'line1\nline2\nline3\n', 'utf8');
+    await fs.writeFile(path.join(repoRoot, 'b.txt'), 'hello\nworld\n', 'utf8');
+    await runGit(['add', '-A'], { cwd: repoRoot });
+    await runGit(['commit', '-m', 'init: base files'], { cwd: repoRoot });
+  });
+
+  afterEach(async () => {
+    await fs.rm(tmpBase, { recursive: true, force: true });
+  });
+
+  it('loads a commit subject and patch together and can defer log totals', async () => {
+    const diff = await getCommitCombinedDiff(repoRoot, 'HEAD');
+    expect(diff.subtitle).toBe('init: base files · Test User');
+    expect(diff.files.map((file) => file.path)).toEqual(['a.txt', 'b.txt']);
+    expect(diff.totalAdditions).toBe(5);
+    await runGit(['commit', '--allow-empty', '-m', 'empty'], { cwd: repoRoot });
+    expect((await getCommitCombinedDiff(repoRoot, 'HEAD')).files).toEqual([]);
+
+    const filter = { search: '', branch: '', author: '', date: 'all' as const, path: '' };
+    const page = await getCommitLogPage(repoRoot, filter, { limit: 1, includeTotalCount: 'defer' });
+    expect(page.commits).toHaveLength(1);
+    expect(page.totalCount).toBeNull();
+    expect(await page.pendingCount).toBe(2);
+    const all = await getCommitLogPage(repoRoot, filter, { includeTotalCount: 'defer' });
+    expect(all.totalCount).toBe(2);
+    expect(all.pendingCount).toBeUndefined();
+  });
+
+  it('commits only selected paths without polluting existing staged index, and supports soft undo', async () => {
+    // User stages b.txt in their real index
+    await fs.writeFile(path.join(repoRoot, 'b.txt'), 'hello\nworld\nstaged-line\n', 'utf8');
+    await stagePaths(repoRoot, ['b.txt']);
+
+    // User also modifies a.txt and creates a Chinese untracked file
+    await fs.writeFile(path.join(repoRoot, 'a.txt'), 'line1\nline2-edited\nline3\nline4\n', 'utf8');
+    await fs.writeFile(path.join(repoRoot, '中文说明.md'), '# 标题\n内容\n', 'utf8');
+
+    const beforeStatus = await getRepoStatus(repoRoot);
+    expect(beforeStatus.changes.find((c) => c.path === 'a.txt')).toMatchObject({
+      additions: 2,
+      deletions: 1,
+    });
+    expect(beforeStatus.untracked.find((u) => u.path === '中文说明.md')).toMatchObject({
+      additions: 2,
+      deletions: 0,
+    });
+
+    // Partial commit ONLY a.txt and 中文说明.md (leaving staged b.txt untouched!)
+    await commitSelectedPaths(repoRoot, {
+      message: 'feat: partial commit',
+      paths: ['a.txt', '中文说明.md'],
+    });
+
+    const last = await getLastCommit(repoRoot);
+    expect(last?.subject).toBe('feat: partial commit');
+
+    // Verify b.txt is STILL staged in the real index and was NOT committed
+    const afterStatus = await getRepoStatus(repoRoot);
+    expect(afterStatus.changes).toHaveLength(1);
+    expect(afterStatus.changes[0]).toMatchObject({
+      path: 'b.txt',
+      staged: true,
+      unstaged: false,
+    });
+    expect(afterStatus.untracked).toHaveLength(0);
+
+    // Undo last commit (git reset --soft HEAD~1)
+    await undoLastCommit(repoRoot);
+    const afterUndoLast = await getLastCommit(repoRoot);
+    expect(afterUndoLast?.subject).toBe('init: base files');
+    const afterUndoStatus = await getRepoStatus(repoRoot);
+    expect(afterUndoStatus.changes.some((c) => c.path === 'a.txt')).toBe(true);
+    expect(afterUndoStatus.changes.some((c) => c.path === '中文说明.md')).toBe(true);
+  });
+
+  it('lists worktrees with merged status and supports add/remove', async () => {
+    const wtPath = path.join(tmpBase, 'wt-feat');
+    await addWorktree(repoRoot, wtPath, 'feat/demo', true);
+
+    const wts = await listWorktrees(repoRoot);
+    expect(wts).toHaveLength(2);
+    expect(wts[0]).toMatchObject({ isMain: true, isCurrent: true });
+    // feat/demo points to same commit as main -> already merged
+    expect(wts[1]).toMatchObject({
+      branch: 'feat/demo',
+      isMain: false,
+      isCurrent: false,
+      isMerged: true,
+    });
+
+    await removeWorktree(repoRoot, wtPath);
+    const afterRemove = await listWorktrees(repoRoot);
+    expect(afterRemove).toHaveLength(1);
+  });
+
+  it('stages and unstages individual hunks cleanly', async () => {
+    await fs.writeFile(path.join(repoRoot, 'a.txt'), 'line1\nline2-mod\nline3\n', 'utf8');
+    const workingDiff = await getWorkingCombinedDiff(repoRoot);
+    const fileA = workingDiff.files.find((f) => f.path === 'a.txt' && !f.staged);
+    expect(fileA).toBeDefined();
+    expect(fileA!.hunks).toHaveLength(1);
+
+    await applyHunkAction(repoRoot, fileA!, fileA!.hunks[0], 'stage');
+    const stagedDiff = await getWorkingCombinedDiff(repoRoot, { stagedOnly: true });
+    const stagedA = stagedDiff.files.find((f) => f.path === 'a.txt' && f.staged);
+    expect(stagedA).toBeDefined();
+
+    await applyHunkAction(repoRoot, stagedA!, stagedA!.hunks[0], 'unstage');
+    const stagedDiffAfter = await getWorkingCombinedDiff(repoRoot, { stagedOnly: true });
+    expect(stagedDiffAfter.files).toHaveLength(0);
+  });
+
+  it('loads git log with 4-way filters, commit detail, range compare, tag, revert and reset', async () => {
+    const baseCommit = await getLastCommit(repoRoot);
+    expect(baseCommit).not.toBeNull();
+
+    await createBranchAt(repoRoot, 'feat/log-test', 'HEAD', true);
+    await fs.writeFile(path.join(repoRoot, 'c.txt'), 'alpha\nbeta\n', 'utf8');
+    await commitSelectedPaths(repoRoot, {
+      message: 'feat(log): add c.txt\n\ndetailed body line 1\ndetailed body line 2',
+      paths: ['c.txt'],
+    });
+    const featCommit = await getLastCommit(repoRoot);
+    expect(featCommit).not.toBeNull();
+    await createTagAt(repoRoot, 'v0.1.0-test', featCommit!.hash);
+
+    const refs = await getGitRefsSummary(repoRoot);
+    expect(refs.localBranches.some((b) => b.name === 'feat/log-test' && b.isCurrent)).toBe(true);
+    expect(refs.tags.some((t) => t.name === 'v0.1.0-test')).toBe(true);
+
+    // Search by keyword
+    const pageByKeyword = await getCommitLogPage(
+      repoRoot,
+      { search: 'add c.txt', branch: '', author: '', date: 'all', path: '' },
+      { includeTotalCount: true },
+    );
+    expect(pageByKeyword.commits).toHaveLength(1);
+    expect(pageByKeyword.commits[0].hash).toBe(featCommit!.hash);
+
+    // Search by short hash
+    const pageByHash = await getCommitLogPage(repoRoot, {
+      search: featCommit!.shortHash,
+      branch: '',
+      author: '',
+      date: 'all',
+      path: '',
+    });
+    expect(pageByHash.commits).toHaveLength(1);
+    expect(pageByHash.commits[0].hash).toBe(featCommit!.hash);
+
+    // Commit detail & range compare
+    const detail = await getCommitDetail(repoRoot, featCommit!.hash);
+    expect(detail.body).toContain('detailed body line 1');
+    expect(detail.files).toHaveLength(1);
+    expect(detail.files[0]).toMatchObject({ path: 'c.txt', status: 'A', additions: 2 });
+
+    const range = await getRangeCompareDetail(repoRoot, baseCommit!.hash, featCommit!.hash);
+    expect(range.files).toHaveLength(1);
+    expect(range.files[0].path).toBe('c.txt');
+
+    // Revert & Reset
+    await revertCommit(repoRoot, featCommit!.hash);
+    const afterRevert = await getLastCommit(repoRoot);
+    expect(afterRevert?.subject).toContain('Revert');
+
+    await resetToCommit(repoRoot, featCommit!.hash, 'hard');
+    const afterReset = await getLastCommit(repoRoot);
+    expect(afterReset?.hash).toBe(featCommit!.hash);
+  });
+
+  it('stages and discards individual lines inside a multi-line hunk', async () => {
+    await fs.writeFile(
+      path.join(repoRoot, 'a.txt'),
+      'line1\nline2\nadded-first\nadded-second\nline3\n',
+      'utf8',
+    );
+    const workingDiff = await getWorkingCombinedDiff(repoRoot);
+    const fileA = workingDiff.files.find((f) => f.path === 'a.txt' && !f.staged);
+    expect(fileA).toBeDefined();
+    const hunk = fileA!.hunks[0];
+    const firstAddIdx = hunk.lines.findIndex((l) => l.content === 'added-first');
+    expect(firstAddIdx).toBeGreaterThan(-1);
+
+    // Stage only added-first
+    await applyLineAction(repoRoot, fileA!, hunk, [firstAddIdx], 'stage');
+    const stagedDiff = await getWorkingCombinedDiff(repoRoot, { stagedOnly: true });
+    const stagedLines = stagedDiff.files[0].hunks[0].lines
+      .filter((l) => l.type === 'add')
+      .map((l) => l.content);
+    expect(stagedLines).toEqual(['added-first']);
+
+    // Discard only added-second from remaining working tree diff
+    const remainingWorking = await getWorkingCombinedDiff(repoRoot);
+    const remFileA = remainingWorking.files.find((f) => f.path === 'a.txt' && !f.staged);
+    expect(remFileA).toBeDefined();
+    const remHunk = remFileA!.hunks[0];
+    const secondAddIdx = remHunk.lines.findIndex((l) => l.content === 'added-second');
+    expect(secondAddIdx).toBeGreaterThan(-1);
+
+    await applyLineAction(repoRoot, remFileA!, remHunk, [secondAddIdx], 'discard');
+    const contentAfter = await fs.readFile(path.join(repoRoot, 'a.txt'), 'utf8');
+    expect(contentAfter).toContain('added-first');
+    expect(contentAfter).not.toContain('added-second');
+  });
+
+  it('copies configured ignored files when creating a new worktree', async () => {
+    await fs.writeFile(path.join(repoRoot, '.gitignore'), '.clangd\n', 'utf8');
+    await fs.writeFile(path.join(repoRoot, '.clangd'), 'CompileFlags:\n  Add: [-Wall]\n', 'utf8');
+
+    const wtPath = path.join(tmpBase, 'wt-with-clangd');
+    const { copiedFiles } = await addWorktree(repoRoot, wtPath, 'feat/clangd-copy', true, [
+      '.clangd',
+      'non-existent.file',
+    ]);
+
+    expect(copiedFiles).toEqual(['.clangd']);
+    const copiedContent = await fs.readFile(path.join(wtPath, '.clangd'), 'utf8');
+    expect(copiedContent).toContain('CompileFlags');
+
+    await removeWorktree(repoRoot, wtPath, true);
+  });
+
+  it('detects merge conflict state and aborts cleanly', async () => {
+    await createBranchAt(repoRoot, 'feat/conflict-branch', 'HEAD', true);
+    await fs.writeFile(path.join(repoRoot, 'a.txt'), 'line1\nfrom-feat\nline3\n', 'utf8');
+    await commitSelectedPaths(repoRoot, { message: 'feat: edit line2', paths: ['a.txt'] });
+
+    await checkoutRef(repoRoot, 'main');
+    await fs.writeFile(path.join(repoRoot, 'a.txt'), 'line1\nfrom-main\nline3\n', 'utf8');
+    await commitSelectedPaths(repoRoot, { message: 'main: edit line2', paths: ['a.txt'] });
+
+    const mergeRes = await runGit(['merge', 'feat/conflict-branch'], {
+      cwd: repoRoot,
+      allowNonZeroExit: true,
+    });
+    expect(mergeRes.exitCode).not.toBe(0);
+
+    const status = await getRepoStatus(repoRoot);
+    const conflictCount = status.changes.filter((c) => c.conflicted).length;
+    expect(conflictCount).toBe(1);
+
+    const opState = await detectRepoOperation(path.join(repoRoot, '.git'), conflictCount);
+    expect(opState).toMatchObject({
+      type: 'merge',
+      canSkip: false,
+      conflictCount: 1,
+    });
+
+    await runConflictOperation(repoRoot, 'merge', 'abort');
+    const opAfter = await detectRepoOperation(path.join(repoRoot, '.git'), 0);
+    expect(opAfter).toBeNull();
+  });
+
+  it('pushes, lists, applies, pops, and drops stashes', async () => {
+    await fs.writeFile(path.join(repoRoot, 'a.txt'), 'line1\nstashed-change\nline3\n', 'utf8');
+    await stashPush(repoRoot, { message: 'WIP: test stash', includeUntracked: true });
+
+    const list1 = await listStashes(repoRoot);
+    expect(list1).toHaveLength(1);
+    expect(list1[0].message).toContain('WIP: test stash');
+
+    // Working tree should now be clean
+    const cleanStatus = await getRepoStatus(repoRoot);
+    expect(cleanStatus.changes).toHaveLength(0);
+
+    // Apply keeps the stash entry
+    await stashApply(repoRoot, list1[0].ref);
+    expect(await fs.readFile(path.join(repoRoot, 'a.txt'), 'utf8')).toContain('stashed-change');
+    expect(await listStashes(repoRoot)).toHaveLength(1);
+
+    // Drop removes it
+    await stashDrop(repoRoot, list1[0].ref);
+    expect(await listStashes(repoRoot)).toHaveLength(0);
+
+    // Push again and Pop removes it while restoring changes
+    await stashPush(repoRoot, { message: 'WIP: pop test' });
+    const list2 = await listStashes(repoRoot);
+    expect(list2).toHaveLength(1);
+    await stashPop(repoRoot, list2[0].ref);
+    expect(await listStashes(repoRoot)).toHaveLength(0);
+    expect(await fs.readFile(path.join(repoRoot, 'a.txt'), 'utf8')).toContain('stashed-change');
+  });
+
+  it('lists, checks out, renames, merges, and deletes branches', async () => {
+    const initial = await listBranches(repoRoot);
+    expect(initial.localBranches).toHaveLength(1);
+    expect(initial.localBranches[0]).toMatchObject({ name: 'main', isCurrent: true });
+    expect(initial.localBranches[0].commitHash).toMatch(/^[0-9a-f]{40}$/);
+
+    // Create feature branch and commit a file
+    await createBranchAt(repoRoot, 'feat/branch-ui', 'HEAD', true);
+    await fs.writeFile(path.join(repoRoot, 'feat.txt'), 'branch feature\n', 'utf8');
+    await stagePaths(repoRoot, ['feat.txt']);
+    await commitSelectedPaths(repoRoot, { message: 'feat: branch ui', paths: ['feat.txt'] });
+
+    // Rename branch
+    await renameBranch(repoRoot, 'feat/branch-ui', 'feat/branch-panel');
+    const renamed = await listBranches(repoRoot);
+    expect(renamed.localBranches.find((b) => b.isCurrent)?.name).toBe('feat/branch-panel');
+
+    // Switch back to main via checkoutBranch
+    const checkedOut = await checkoutBranch(repoRoot, 'main');
+    expect(checkedOut).toBe('main');
+    const onMain = await listBranches(repoRoot);
+    expect(onMain.localBranches.find((b) => b.isCurrent)?.name).toBe('main');
+
+    // Merge feat/branch-panel into main
+    await mergeBranch(repoRoot, 'feat/branch-panel');
+    expect(await fs.readFile(path.join(repoRoot, 'feat.txt'), 'utf8')).toContain('branch feature');
+
+    // Delete merged branch
+    await deleteBranch(repoRoot, 'feat/branch-panel');
+    const afterDelete = await listBranches(repoRoot);
+    expect(afterDelete.localBranches.map((b) => b.name)).toEqual(['main']);
+  });
+
+  it('loads sidebar timeline commits and resolves base branch merge-base', async () => {
+    const mainHead = await getLastCommit(repoRoot);
+    expect(mainHead).not.toBeNull();
+
+    await createBranchAt(repoRoot, 'feat/timeline-demo', 'HEAD', true);
+    await fs.writeFile(path.join(repoRoot, 'tl1.txt'), 'one\n', 'utf8');
+    await stagePaths(repoRoot, ['tl1.txt']);
+    await commitSelectedPaths(repoRoot, { message: 'feat: timeline commit 1', paths: ['tl1.txt'] });
+
+    await fs.writeFile(path.join(repoRoot, 'tl2.txt'), 'two\n', 'utf8');
+    await stagePaths(repoRoot, ['tl2.txt']);
+    await commitSelectedPaths(repoRoot, { message: 'feat: timeline commit 2', paths: ['tl2.txt'] });
+
+    const page = await getTimelineLogPage(repoRoot, { scope: 'auto', limit: 20 });
+    expect(page.commits).toHaveLength(3);
+    expect(page.commits[0].subject).toBe('feat: timeline commit 2');
+    expect(page.commits[0].refs.some((r) => r.name === 'feat/timeline-demo' && r.isCurrent)).toBe(
+      true,
+    );
+    expect(page.commits[2].hash).toBe(mainHead!.hash);
+
+    const baseHash = await resolveTimelineBaseCommit(repoRoot, 'feat/timeline-demo', null);
+    expect(baseHash).toBe(mainHead!.hash);
+  });
+});
