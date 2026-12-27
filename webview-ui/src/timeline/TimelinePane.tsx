@@ -683,7 +683,7 @@ export function TimelinePane({
         <div class="wg-tl-header-actions" onClick={(e) => e.stopPropagation()}>
           <button
             class={`wg-tl-pill-btn${showFilter || queryLower ? ' active' : ''}`}
-            aria-label="筛选提交"
+            title="筛选提交（说明 / 提交号 / 作者 / 分支）"
             onClick={toggleFilter}
           >
             <IconSearch size={11} />
@@ -691,7 +691,7 @@ export function TimelinePane({
           </button>
           <button
             class="wg-tl-pill-btn head-btn"
-            aria-label="定位到当前提交 (HEAD)"
+            title="定位到当前提交 (HEAD)"
             onClick={focusHead}
           >
             <IconHeadRing size={10} />
@@ -699,7 +699,7 @@ export function TimelinePane({
           </button>
           <button
             class="wg-tl-pill-btn accent-btn"
-            aria-label="在独立窗口打开完整 Git 日志"
+            title="在独立窗口打开完整 Git 日志"
             onClick={() =>
               postMessage({
                 type: 'openGitLog',
@@ -715,7 +715,7 @@ export function TimelinePane({
           </button>
           <button
             class="wg-tl-hdr-btn"
-            aria-label="更多操作"
+            title="更多操作（全部分支 / 刷新 / 同步）"
             disabled={busy}
             onClick={openMoreMenu}
           >
@@ -844,7 +844,7 @@ export function TimelinePane({
                     >
                       <button
                         class="wg-tl-action-btn"
-                        aria-label="打开更改"
+                        title="打开更改"
                         onClick={() =>
                           postMessage({ type: 'timelineOpenCommitDiff', hash: commit.hash })
                         }
@@ -853,7 +853,7 @@ export function TimelinePane({
                       </button>
                       <button
                         class="wg-tl-action-btn"
-                        aria-label="在 Git 日志中定位"
+                        title="在 Git 日志中定位"
                         onClick={() =>
                           postMessage({ type: 'timelineOpenInGitLog', hash: commit.hash })
                         }

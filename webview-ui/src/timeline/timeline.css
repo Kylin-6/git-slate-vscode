@@ -459,7 +459,11 @@
   z-index: 950;
   padding: 7px 9px;
   border-radius: var(--wg-radius-md);
-  background: var(--vscode-editorHoverWidget-background, #252526);
+  background-color: var(--vscode-sideBar-background, #1e1e1e);
+  background-image: linear-gradient(
+    var(--vscode-editorHoverWidget-background, rgba(37, 37, 38, 0.96)),
+    var(--vscode-editorHoverWidget-background, rgba(37, 37, 38, 0.96))
+  );
   color: var(--vscode-editorHoverWidget-foreground, var(--wg-fg));
   border: 1px solid var(--vscode-editorHoverWidget-border, var(--wg-border));
   box-shadow: var(--wg-shadow-menu);

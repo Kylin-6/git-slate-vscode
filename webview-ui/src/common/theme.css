@@ -368,6 +368,29 @@ button:disabled {
   }
 }
 
+/* Global opaque theme-native tooltip (replaces native HTML title popups) */
+.wg-global-tooltip {
+  position: fixed;
+  z-index: 2000;
+  max-width: min(320px, calc(100vw - 12px));
+  padding: 5px 8px;
+  border-radius: var(--wg-radius-md);
+  background-color: var(--vscode-sideBar-background, #1e1e1e);
+  background-image: linear-gradient(
+    var(--vscode-editorHoverWidget-background, rgba(37, 37, 38, 0.96)),
+    var(--vscode-editorHoverWidget-background, rgba(37, 37, 38, 0.96))
+  );
+  color: var(--vscode-editorHoverWidget-foreground, var(--wg-fg));
+  border: 1px solid var(--vscode-editorHoverWidget-border, var(--wg-border));
+  box-shadow: var(--wg-shadow-menu);
+  font-size: var(--wg-font-sm);
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-word;
+  pointer-events: none;
+  animation: wg-fade-in 0.07s ease-out;
+}
+
 /* Unified slim scrollbars */
 ::-webkit-scrollbar {
   width: 6px;
