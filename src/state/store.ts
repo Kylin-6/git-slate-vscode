@@ -3,17 +3,27 @@ import * as path from 'node:path';
 import * as vscode from 'vscode';
 import type { RepoStatusSnapshot, RepoSummary } from '../shared/protocol.js';
 import { discoverReposInFolders, type DiscoveredRepo } from '../git/repoDiscovery.js';
+import { hasNonIgnoredPaths, toRepoRelativePosixPath } from '../git/ignore.js';
 import { getRepoStatus } from '../git/status.js';
 import { listBranches } from '../git/branch.js';
 import { listWorktrees } from '../git/worktree.js';
 import { getLastCommit, listStashes } from '../git/operations.js';
 import { detectRepoOperation } from '../git/conflict.js';
 
+const WORKTREE_DEBOUNCE_MS = 180;
+const WORKTREE_MAX_WAIT_MS = 800;
+
 export class RepoStore implements vscode.Disposable {
   private repos = new Map<string, DiscoveredRepo>();
   private snapshots = new Map<string, RepoStatusSnapshot>();
-  private watchers = new Map<string, fs.FSWatcher[]>();
+  private fsWatchers = new Map<string, fs.FSWatcher[]>();
+  private vsWatchers = new Map<string, vscode.FileSystemWatcher[]>();
   private refreshTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  private pendingPaths = new Map<string, Set<string>>();
+  private pathTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  private pathBatchStartedAt = new Map<string, number>();
+  private inFlightRefresh = new Map<string, Promise<RepoStatusSnapshot | undefined>>();
+  private queuedRefresh = new Set<string>();
   private abortControllers = new Map<string, AbortController>();
   private disposables: vscode.Disposable[] = [];
 
@@ -34,14 +44,14 @@ export class RepoStore implements vscode.Disposable {
       vscode.workspace.onDidSaveTextDocument((doc) => {
         const repo = this.findRepoForPath(doc.uri.fsPath);
         if (repo) {
-          this.scheduleRefresh(repo.id, 150);
+          this.scheduleRefresh(repo.id, 120);
         }
       }),
       vscode.workspace.onDidCreateFiles((e) => {
         for (const f of e.files) {
           const repo = this.findRepoForPath(f.fsPath);
           if (repo) {
-            this.scheduleRefresh(repo.id, 200);
+            this.scheduleRefresh(repo.id, 150);
           }
         }
       }),
@@ -49,7 +59,7 @@ export class RepoStore implements vscode.Disposable {
         for (const f of e.files) {
           const repo = this.findRepoForPath(f.fsPath);
           if (repo) {
-            this.scheduleRefresh(repo.id, 200);
+            this.scheduleRefresh(repo.id, 150);
           }
         }
       }),
@@ -57,14 +67,14 @@ export class RepoStore implements vscode.Disposable {
         for (const f of e.files) {
           const repo = this.findRepoForPath(f.newUri.fsPath) ?? this.findRepoForPath(f.oldUri.fsPath);
           if (repo) {
-            this.scheduleRefresh(repo.id, 200);
+            this.scheduleRefresh(repo.id, 150);
           }
         }
       }),
       vscode.window.onDidChangeWindowState((state) => {
         if (state.focused) {
           for (const repoId of this.repos.keys()) {
-            this.scheduleRefresh(repoId, 300);
+            this.scheduleRefresh(repoId, 250);
           }
         }
       }),
@@ -87,17 +97,28 @@ export class RepoStore implements vscode.Disposable {
     return this.snapshots.get(repoId);
   }
 
-  findRepoForPath(filePath: string): DiscoveredRepo | undefined {
-    const abs = path.resolve(filePath);
+  private matchRepoByPrefix(absPath: string): DiscoveredRepo | undefined {
     let best: DiscoveredRepo | undefined;
     for (const repo of this.repos.values()) {
-      if (abs === repo.root || abs.startsWith(repo.root + path.sep)) {
+      if (absPath === repo.root || absPath.startsWith(repo.root + path.sep)) {
         if (!best || repo.root.length > best.root.length) {
           best = repo;
         }
       }
     }
     return best;
+  }
+
+  findRepoForPath(filePath: string): DiscoveredRepo | undefined {
+    const direct = this.matchRepoByPrefix(path.resolve(filePath));
+    if (direct) {
+      return direct;
+    }
+    try {
+      return this.matchRepoByPrefix(fs.realpathSync(filePath));
+    } catch {
+      return undefined;
+    }
   }
 
   async discover(): Promise<void> {
@@ -117,58 +138,175 @@ export class RepoStore implements vscode.Disposable {
       const existed = this.repos.has(repo.id);
       this.repos.set(repo.id, repo);
       if (!existed) {
-        this.setupGitWatchers(repo);
+        this.setupRepoWatchers(repo);
       }
     }
 
     this._onDidChangeRepos.fire();
   }
 
-  private setupGitWatchers(repo: DiscoveredRepo): void {
-    const list: fs.FSWatcher[] = [];
-    const watchTargets = new Set<string>([
-      repo.gitDir,
-      repo.gitCommonDir,
-      path.join(repo.gitCommonDir, 'refs', 'heads'),
-      path.join(repo.gitCommonDir, 'refs', 'remotes'),
-      path.join(repo.gitCommonDir, 'worktrees'),
-    ]);
+  private setupRepoWatchers(repo: DiscoveredRepo): void {
+    const fsList: fs.FSWatcher[] = [];
+    const vsList: vscode.FileSystemWatcher[] = [];
 
-    for (const dir of watchTargets) {
+    // 1) Top-level git metadata dirs (HEAD, index, MERGE_HEAD, packed-refs, etc.)
+    const gitMetaDirs = new Set<string>([repo.gitDir, repo.gitCommonDir]);
+    for (const dir of gitMetaDirs) {
       try {
         const watcher = fs.watch(dir, { persistent: false }, (_eventType, filename) => {
           const name = typeof filename === 'string' ? filename : '';
-          // Ignore temporary lock files spinning rapidly
           if (name.endsWith('.lock')) {
             return;
           }
-          this.scheduleRefresh(repo.id, 180);
+          this.scheduleRefresh(repo.id, 120);
         });
         watcher.on('error', () => {
           // Ignore transient watcher errors
         });
-        list.push(watcher);
+        fsList.push(watcher);
       } catch {
         // Ignore unwatchable path
       }
     }
 
-    this.watchers.set(repo.id, list);
+    // 2) Recursive watchers for git refs (supports nested names like feat/foo) and linked worktrees
+    const recursiveGitDirs = [
+      path.join(repo.gitCommonDir, 'refs'),
+      path.join(repo.gitCommonDir, 'worktrees'),
+    ];
+    for (const dir of recursiveGitDirs) {
+      if (!fs.existsSync(dir)) {
+        continue;
+      }
+      try {
+        const watcher = vscode.workspace.createFileSystemWatcher(
+          new vscode.RelativePattern(vscode.Uri.file(dir), '**'),
+        );
+        const onGitRefChange = (uri: vscode.Uri) => {
+          if (uri.fsPath.endsWith('.lock')) {
+            return;
+          }
+          this.scheduleRefresh(repo.id, 140);
+        };
+        watcher.onDidChange(onGitRefChange);
+        watcher.onDidCreate(onGitRefChange);
+        watcher.onDidDelete(onGitRefChange);
+        vsList.push(watcher);
+      } catch {
+        // Ignore unwatchable path
+      }
+    }
+
+    // 3) Working-tree watcher so external/terminal/agent/script edits show up immediately
+    try {
+      const worktreeWatcher = vscode.workspace.createFileSystemWatcher(
+        new vscode.RelativePattern(vscode.Uri.file(repo.root), '**'),
+      );
+      const onWorktreeEvent = (uri: vscode.Uri) => {
+        this.enqueueWorkingTreePath(repo.id, uri.fsPath);
+      };
+      worktreeWatcher.onDidChange(onWorktreeEvent);
+      worktreeWatcher.onDidCreate(onWorktreeEvent);
+      worktreeWatcher.onDidDelete(onWorktreeEvent);
+      vsList.push(worktreeWatcher);
+    } catch {
+      // Ignore unwatchable working tree
+    }
+
+    this.fsWatchers.set(repo.id, fsList);
+    this.vsWatchers.set(repo.id, vsList);
+  }
+
+  private enqueueWorkingTreePath(repoId: string, filePath: string): void {
+    const repo = this.repos.get(repoId);
+    if (!repo) {
+      return;
+    }
+    const rel = toRepoRelativePosixPath(repo.root, filePath);
+    if (!rel) {
+      return;
+    }
+
+    let bucket = this.pendingPaths.get(repoId);
+    if (!bucket) {
+      bucket = new Set<string>();
+      this.pendingPaths.set(repoId, bucket);
+    }
+    bucket.add(rel);
+
+    const now = Date.now();
+    let startedAt = this.pathBatchStartedAt.get(repoId);
+    if (startedAt === undefined) {
+      startedAt = now;
+      this.pathBatchStartedAt.set(repoId, startedAt);
+    }
+
+    const existing = this.pathTimers.get(repoId);
+    if (existing) {
+      clearTimeout(existing);
+    }
+
+    const remainingMaxWait = WORKTREE_MAX_WAIT_MS - (now - startedAt);
+    const delay = Math.max(0, Math.min(WORKTREE_DEBOUNCE_MS, remainingMaxWait));
+    const timer = setTimeout(() => {
+      void this.flushWorkingTreePaths(repoId);
+    }, delay);
+    this.pathTimers.set(repoId, timer);
+  }
+
+  private async flushWorkingTreePaths(repoId: string): Promise<void> {
+    this.pathTimers.delete(repoId);
+    this.pathBatchStartedAt.delete(repoId);
+
+    const bucket = this.pendingPaths.get(repoId);
+    if (!bucket || bucket.size === 0) {
+      return;
+    }
+    const paths = Array.from(bucket);
+    bucket.clear();
+
+    const repo = this.repos.get(repoId);
+    if (!repo) {
+      return;
+    }
+
+    const relevant = await hasNonIgnoredPaths(repo.root, paths);
+    if (!relevant || !this.repos.has(repoId)) {
+      return;
+    }
+
+    this.scheduleRefresh(repoId, 40);
   }
 
   private disposeWatchers(repoId: string): void {
-    const list = this.watchers.get(repoId);
-    if (list) {
-      for (const w of list) {
+    const fsList = this.fsWatchers.get(repoId);
+    if (fsList) {
+      for (const w of fsList) {
         w.close();
       }
-      this.watchers.delete(repoId);
+      this.fsWatchers.delete(repoId);
+    }
+    const vsList = this.vsWatchers.get(repoId);
+    if (vsList) {
+      for (const w of vsList) {
+        w.dispose();
+      }
+      this.vsWatchers.delete(repoId);
     }
     const timer = this.refreshTimers.get(repoId);
     if (timer) {
       clearTimeout(timer);
       this.refreshTimers.delete(repoId);
     }
+    const pathTimer = this.pathTimers.get(repoId);
+    if (pathTimer) {
+      clearTimeout(pathTimer);
+      this.pathTimers.delete(repoId);
+    }
+    this.pathBatchStartedAt.delete(repoId);
+    this.pendingPaths.delete(repoId);
+    this.queuedRefresh.delete(repoId);
+
     const ctrl = this.abortControllers.get(repoId);
     if (ctrl) {
       ctrl.abort();
@@ -198,13 +336,42 @@ export class RepoStore implements vscode.Disposable {
       return undefined;
     }
 
-    // Explicit refreshes also cover pending watcher events from the same operation.
+    // Explicit refreshes also cover pending watcher timers from the same operation.
     clearTimeout(this.refreshTimers.get(repoId));
     this.refreshTimers.delete(repoId);
-    const prevCtrl = this.abortControllers.get(repoId);
-    if (prevCtrl) {
-      prevCtrl.abort();
+
+    // Coalesce concurrent refreshes instead of aborting in-flight work so rapid
+    // file-save bursts never starve status/badge updates.
+    const existing = this.inFlightRefresh.get(repoId);
+    if (existing) {
+      this.queuedRefresh.add(repoId);
+      return existing.then(() => this.inFlightRefresh.get(repoId) ?? this.snapshots.get(repoId));
     }
+
+    let run!: Promise<RepoStatusSnapshot | undefined>;
+    run = (async (): Promise<RepoStatusSnapshot | undefined> => {
+      try {
+        return await this.executeRefresh(repoId);
+      } finally {
+        if (this.inFlightRefresh.get(repoId) === run) {
+          this.inFlightRefresh.delete(repoId);
+        }
+        if (this.queuedRefresh.delete(repoId) && this.repos.has(repoId)) {
+          void this.refreshRepo(repoId);
+        }
+      }
+    })();
+
+    this.inFlightRefresh.set(repoId, run);
+    return run;
+  }
+
+  private async executeRefresh(repoId: string): Promise<RepoStatusSnapshot | undefined> {
+    const repo = this.repos.get(repoId);
+    if (!repo) {
+      return undefined;
+    }
+
     const ctrl = new AbortController();
     this.abortControllers.set(repoId, ctrl);
 
@@ -273,7 +440,14 @@ export class RepoStore implements vscode.Disposable {
   }
 
   dispose(): void {
-    for (const id of Array.from(this.watchers.keys())) {
+    const repoIds = new Set<string>([
+      ...this.fsWatchers.keys(),
+      ...this.vsWatchers.keys(),
+      ...this.refreshTimers.keys(),
+      ...this.pathTimers.keys(),
+      ...this.abortControllers.keys(),
+    ]);
+    for (const id of repoIds) {
       this.disposeWatchers(id);
     }
     for (const d of this.disposables) {

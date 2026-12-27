@@ -117,6 +117,15 @@ export class CommitViewProvider implements vscode.WebviewViewProvider, vscode.Di
       void this.handleMessage(msg);
     });
 
+    webviewView.onDidChangeVisibility(() => {
+      if (webviewView.visible) {
+        const activeId = this.getActiveRepoId();
+        if (activeId) {
+          this.store.scheduleRefresh(activeId, 80);
+        }
+      }
+    });
+
     webviewView.onDidDispose(() => {
       if (this.view === webviewView) {
         this.view = undefined;
