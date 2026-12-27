@@ -24,51 +24,42 @@ function IconSlateBranch({ size = 12 }: { size?: number }) {
   );
 }
 
-function IconLocateHead() {
+function IconSearch({ size = 12 }: { size?: number }) {
   return (
-    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-      <circle cx="8" cy="8" r="2.6" stroke="currentColor" stroke-width="1.5" />
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <circle cx="7.2" cy="7.2" r="4.4" stroke="currentColor" stroke-width="1.5" />
       <path
-        d="M8 2.2V4.2M8 11.8V13.8M2.2 8H4.2M11.8 8H13.8"
+        d="M10.5 10.5L13.6 13.6"
         stroke="currentColor"
-        stroke-width="1.45"
+        stroke-width="1.5"
         stroke-linecap="round"
       />
     </svg>
   );
 }
 
-function IconAllBranches() {
+function IconHeadRing({ size = 11 }: { size?: number }) {
   return (
-    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-      <circle cx="4" cy="3.5" r="1.5" stroke="currentColor" stroke-width="1.4" />
-      <circle cx="12" cy="3.5" r="1.5" stroke="currentColor" stroke-width="1.4" />
-      <circle cx="4" cy="12.5" r="1.5" stroke="currentColor" stroke-width="1.4" />
-      <path d="M4 5V11" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />
-      <path
-        d="M12 5C12 8.2 9 8.8 4 10"
-        stroke="currentColor"
-        stroke-width="1.4"
-        stroke-linecap="round"
-      />
+    <svg width={size} height={size} viewBox="0 0 14 14" fill="none" aria-hidden="true">
+      <circle cx="7" cy="7" r="4" stroke="currentColor" stroke-width="1.8" />
     </svg>
   );
 }
 
-function IconExpandLog() {
+function IconExpandLog({ size = 12 }: { size?: number }) {
   return (
-    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" aria-hidden="true">
       <path
         d="M9.5 2.5H13.5V6.5M13.3 2.7L8.2 7.8"
         stroke="currentColor"
-        stroke-width="1.45"
+        stroke-width="1.5"
         stroke-linecap="round"
         stroke-linejoin="round"
       />
       <path
         d="M7 3.2H4.2C3.37 3.2 2.7 3.87 2.7 4.7V11.8C2.7 12.63 3.37 13.3 4.2 13.3H11.3C12.13 13.3 12.8 12.63 12.8 11.8V9"
         stroke="currentColor"
-        stroke-width="1.4"
+        stroke-width="1.45"
         stroke-linecap="round"
       />
     </svg>
@@ -409,12 +400,15 @@ export function TimelinePane({
   const [height, setHeight] = useState<number>(readSavedHeight);
   const [dragging, setDragging] = useState(false);
   const [selectedHash, setSelectedHash] = useState<string | null>(null);
+  const [showFilter, setShowFilter] = useState(false);
+  const [filterQuery, setFilterQuery] = useState('');
   const [hoverTip, setHoverTip] = useState<{
     commit: GitLogCommitRow;
     top: number;
     placeAbove: boolean;
   } | null>(null);
   const hoverTimer = useRef<number | null>(null);
+  const filterInputRef = useRef<HTMLInputElement | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
 
   const clearHoverTip = () => {
@@ -442,17 +436,29 @@ export function TimelinePane({
   };
 
   const commits = timeline.commits;
+  const queryLower = filterQuery.trim().toLowerCase();
+  const visibleCommits = useMemo(() => {
+    if (!queryLower) return commits;
+    return commits.filter(
+      (c) =>
+        c.subject.toLowerCase().includes(queryLower) ||
+        c.shortHash.toLowerCase().includes(queryLower) ||
+        c.hash.toLowerCase().startsWith(queryLower) ||
+        c.author.toLowerCase().includes(queryLower) ||
+        c.refs.some((r) => r.name.toLowerCase().includes(queryLower)),
+    );
+  }, [commits, queryLower]);
 
   const { baseIdx, baseLane } = useMemo(() => {
-    if (timeline.branchScope !== 'auto' || !timeline.baseCommitHash) {
+    if (queryLower || timeline.branchScope !== 'auto' || !timeline.baseCommitHash) {
       return { baseIdx: -1, baseLane: 0 };
     }
-    const idx = commits.findIndex((c) => c.hash === timeline.baseCommitHash);
+    const idx = visibleCommits.findIndex((c) => c.hash === timeline.baseCommitHash);
     if (idx <= 0) {
       return { baseIdx: -1, baseLane: 0 };
     }
-    return { baseIdx: idx, baseLane: commits[idx].dag.lane };
-  }, [commits, timeline.branchScope, timeline.baseCommitHash]);
+    return { baseIdx: idx, baseLane: visibleCommits[idx].dag.lane };
+  }, [visibleCommits, queryLower, timeline.branchScope, timeline.baseCommitHash]);
 
   const toggleCollapsed = () => {
     setCollapsed((prev) => {
@@ -500,6 +506,7 @@ export function TimelinePane({
 
   const focusHead = () => {
     if (collapsed) toggleCollapsed();
+    if (filterQuery) setFilterQuery('');
     const targetHash = headOid ?? commits[0]?.hash ?? null;
     if (targetHash) setSelectedHash(targetHash);
     if (listRef.current) {
@@ -511,10 +518,18 @@ export function TimelinePane({
   const openMoreMenu = (e: MouseEvent) => {
     onOpenMenu(e, [
       {
+        label: timeline.branchScope === 'all' ? '切换为：自动（当前分支）' : '切换为：全部分支图',
+        action: () => postMessage({ type: 'timelineToggleAll' }),
+      },
+      {
+        label: '选择指定分支...',
+        action: () => postMessage({ type: 'timelineSelectBranch' }),
+      },
+      'sep',
+      {
         label: '刷新时间线',
         action: () => postMessage({ type: 'timelineRefresh' }),
       },
-      'sep',
       {
         label: '抓取远程 (Fetch)',
         action: () => postMessage({ type: 'syncAction', action: 'fetch' }),
@@ -526,22 +541,6 @@ export function TimelinePane({
       {
         label: '推送 (Push)',
         action: () => postMessage({ type: 'syncAction', action: 'push' }),
-      },
-      'sep',
-      {
-        label: '选择分支范围...',
-        action: () => postMessage({ type: 'timelineSelectBranch' }),
-      },
-      {
-        label: '在独立窗口打开完整 Git 日志',
-        action: () =>
-          postMessage({
-            type: 'openGitLog',
-            branchFilter:
-              timeline.branchScope !== 'auto' && timeline.branchScope !== 'all'
-                ? timeline.branchScope
-                : undefined,
-          }),
       },
     ]);
   };
@@ -618,19 +617,30 @@ export function TimelinePane({
   };
 
   const handleKeyDown = (e: KeyboardEvent) => {
-    if (!commits.length) return;
-    const curIdx = selectedHash ? commits.findIndex((c) => c.hash === selectedHash) : -1;
+    if (!visibleCommits.length) return;
+    const curIdx = selectedHash ? visibleCommits.findIndex((c) => c.hash === selectedHash) : -1;
     if (e.key === 'ArrowDown') {
       e.preventDefault();
-      const next = commits[Math.min(commits.length - 1, curIdx + 1)];
+      const next = visibleCommits[Math.min(visibleCommits.length - 1, curIdx + 1)];
       if (next) setSelectedHash(next.hash);
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
-      const prev = commits[Math.max(0, curIdx <= 0 ? 0 : curIdx - 1)];
+      const prev = visibleCommits[Math.max(0, curIdx <= 0 ? 0 : curIdx - 1)];
       if (prev) setSelectedHash(prev.hash);
     } else if (e.key === 'Enter' && selectedHash) {
       e.preventDefault();
       postMessage({ type: 'timelineOpenCommitDiff', hash: selectedHash });
+    }
+  };
+
+  const toggleFilter = () => {
+    if (collapsed) toggleCollapsed();
+    if (showFilter) {
+      setShowFilter(false);
+      setFilterQuery('');
+    } else {
+      setShowFilter(true);
+      window.setTimeout(() => filterInputRef.current?.focus(), 0);
     }
   };
 
@@ -672,23 +682,24 @@ export function TimelinePane({
 
         <div class="wg-tl-header-actions" onClick={(e) => e.stopPropagation()}>
           <button
-            class="wg-tl-hdr-btn"
-            title="定位到当前提交 (HEAD)"
+            class={`wg-tl-pill-btn${showFilter || queryLower ? ' active' : ''}`}
+            aria-label="筛选提交"
+            onClick={toggleFilter}
+          >
+            <IconSearch size={11} />
+            <span class="wg-tl-btn-label wg-tl-label-wide">筛选</span>
+          </button>
+          <button
+            class="wg-tl-pill-btn head-btn"
+            aria-label="定位到当前提交 (HEAD)"
             onClick={focusHead}
           >
-            <IconLocateHead />
+            <IconHeadRing size={10} />
+            <span class="wg-tl-btn-label">HEAD</span>
           </button>
           <button
-            class={`wg-tl-hdr-btn${timeline.branchScope === 'all' ? ' active' : ''}`}
-            title={timeline.branchScope === 'all' ? '当前：全部分支（点击切回自动）' : '切换为全部分支图'}
-            disabled={busy}
-            onClick={() => postMessage({ type: 'timelineToggleAll' })}
-          >
-            <IconAllBranches />
-          </button>
-          <button
-            class="wg-tl-hdr-btn"
-            title="在独立窗口打开完整 Git 日志"
+            class="wg-tl-pill-btn accent-btn"
+            aria-label="在独立窗口打开完整 Git 日志"
             onClick={() =>
               postMessage({
                 type: 'openGitLog',
@@ -699,17 +710,58 @@ export function TimelinePane({
               })
             }
           >
-            <IconExpandLog />
+            <span class="wg-tl-btn-label">日志</span>
+            <IconExpandLog size={11} />
           </button>
           <button
             class="wg-tl-hdr-btn"
-            title="更多操作（刷新 / 抓取 / 拉取 / 推送）"
+            aria-label="更多操作"
+            disabled={busy}
             onClick={openMoreMenu}
           >
             <IconMoreDots />
           </button>
         </div>
       </div>
+
+      {!collapsed && showFilter && (
+        <div class="wg-tl-filter-bar">
+          <IconSearch size={11} />
+          <input
+            ref={filterInputRef}
+            type="text"
+            class="wg-tl-filter-input"
+            placeholder="筛选说明、提交号、作者或分支..."
+            value={filterQuery}
+            onInput={(e) => setFilterQuery((e.currentTarget as HTMLInputElement).value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') {
+                setShowFilter(false);
+                setFilterQuery('');
+              }
+            }}
+          />
+          {queryLower && (
+            <span class="wg-tl-filter-count">
+              {visibleCommits.length}/{commits.length}
+            </span>
+          )}
+          <button
+            class="wg-tl-filter-clear"
+            aria-label="关闭筛选"
+            onClick={() => {
+              if (filterQuery) {
+                setFilterQuery('');
+                filterInputRef.current?.focus();
+              } else {
+                setShowFilter(false);
+              }
+            }}
+          >
+            <i class="codicon codicon-close" />
+          </button>
+        </div>
+      )}
 
       {!collapsed && (
         <div
@@ -721,11 +773,11 @@ export function TimelinePane({
         >
           {timeline.loading && commits.length === 0 ? (
             <div class="wg-tl-empty">正在加载提交历史...</div>
-          ) : commits.length === 0 ? (
-            <div class="wg-tl-empty">暂无提交记录</div>
+          ) : visibleCommits.length === 0 ? (
+            <div class="wg-tl-empty">{queryLower ? '未找到匹配的提交' : '暂无提交记录'}</div>
           ) : (
             <>
-              {commits.map((commit, rowIdx) => {
+              {visibleCommits.map((commit, rowIdx) => {
                 const isHead =
                   (headOid != null && commit.hash === headOid) ||
                   commit.refs.some((r) => r.isCurrent);
