@@ -5,6 +5,15 @@ All notable changes to **GitSlate** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.0] - 2026-12-27
+
+### Added
+- **Activity Bar Uncommitted Count Badge**: Displays the live total count of uncommitted changes across workspace repositories on the GitSlate Activity Bar icon immediately at startup (via a hidden anchor view that seamlessly hands off ownership to the Commit WebviewView once opened), with detailed multi-repo and conflict tooltips.
+
+### Fixed
+- **Real-Time Working Tree & Nested Ref Watching**: Added per-repository working-tree `FileSystemWatcher` with debounced `git check-ignore` batch filtering so edits from terminals, build/codegen scripts, external editors, or AI agents appear immediately without redundant status churn during builds.
+- **Recursive Git Refs & Refresh Coalescing**: Recursively watch `.git/refs/**` and `.git/worktrees/**` (fixing missed updates on hierarchical branches like `feat/*`), coalesce concurrent refreshes without aborting in-flight work, and refresh automatically on window focus and sidebar visibility changes.
+
 ## [0.5.3] - 2026-12-27
 
 ### Fixed

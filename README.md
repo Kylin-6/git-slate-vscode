@@ -52,10 +52,10 @@
 
 ```bash
 # 安装到默认配置文件
-code --install-extension git-slate-0.5.3.vsix
+code --install-extension git-slate-0.6.0.vsix
 
 # 若使用自定义 VS Code Profile
-code --profile "你的配置文件名" --install-extension git-slate-0.5.3.vsix
+code --profile "你的配置文件名" --install-extension git-slate-0.6.0.vsix
 ```
 
 安装完成后在 VS Code 中执行一次 **Developer: Reload Window** 即可生效。
