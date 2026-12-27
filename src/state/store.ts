@@ -61,6 +61,13 @@ export class RepoStore implements vscode.Disposable {
           }
         }
       }),
+      vscode.window.onDidChangeWindowState((state) => {
+        if (state.focused) {
+          for (const repoId of this.repos.keys()) {
+            this.scheduleRefresh(repoId, 300);
+          }
+        }
+      }),
     );
   }
 

@@ -56,6 +56,11 @@
           "type": "webview",
           "id": "gitslate.commitView",
           "name": "%view.commitView.name%"
+        },
+        {
+          "id": "gitslate.activityBadge",
+          "name": "%view.activityBadge.name%",
+          "when": "false"
         }
       ]
     },

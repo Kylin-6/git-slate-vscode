@@ -3,6 +3,7 @@ import * as vscode from 'vscode';
 import type { CommitMode } from './shared/protocol.js';
 import { RepoStore } from './state/store.js';
 import { ChangelistStateManager } from './state/changelist.js';
+import { ActivityBadgeController } from './features/activityBadge.js';
 import { InlineBlameController } from './features/inlineBlame.js';
 import { showBranchQuickPick, showWorktreeQuickPick } from './features/worktreePicker.js';
 import { CombinedDiffManager } from './views/combinedDiffManager.js';
@@ -21,6 +22,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const gitLogManager = new GitLogPanelManager(context.extensionUri, store, diffManager);
   const inlineBlame = new InlineBlameController(store);
   const commitView = new CommitViewProvider(context.extensionUri, store, changelist, diffManager);
+  const activityBadge = new ActivityBadgeController(store, commitView);
 
   const statusWorktreeBtn = vscode.window.createStatusBarItem(
     'gitslate.status.worktree',
@@ -78,6 +80,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     gitLogManager,
     inlineBlame,
     commitView,
+    activityBadge,
     statusWorktreeBtn,
     statusDiffBtn,
     statusLogBtn,

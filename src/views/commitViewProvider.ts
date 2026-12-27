@@ -52,6 +52,8 @@ export class CommitViewProvider implements vscode.WebviewViewProvider, vscode.Di
   private readonly timeline: TimelineController;
   private readonly _onDidChangeActiveRepo = new vscode.EventEmitter<string | null>();
   readonly onDidChangeActiveRepo = this._onDidChangeActiveRepo.event;
+  private readonly _onDidChangeResolved = new vscode.EventEmitter<boolean>();
+  readonly onDidChangeResolved = this._onDidChangeResolved.event;
   private readonly disposables: vscode.Disposable[] = [];
 
   constructor(
@@ -64,6 +66,7 @@ export class CommitViewProvider implements vscode.WebviewViewProvider, vscode.Di
     this.disposables.push(
       this.timeline,
       this._onDidChangeActiveRepo,
+      this._onDidChangeResolved,
       this.store.onDidChangeRepos(() => {
         this.pushState();
         void this.syncTimeline(true);
@@ -117,11 +120,21 @@ export class CommitViewProvider implements vscode.WebviewViewProvider, vscode.Di
     webviewView.onDidDispose(() => {
       if (this.view === webviewView) {
         this.view = undefined;
+        this._onDidChangeResolved.fire(false);
       }
     });
 
+    this._onDidChangeResolved.fire(true);
     this.pushState();
     void this.syncTimeline(true);
+  }
+
+  setBadge(badge: vscode.ViewBadge | undefined): boolean {
+    if (!this.view) {
+      return false;
+    }
+    this.view.badge = badge;
+    return true;
   }
 
   getActiveRepoId(): string | null {

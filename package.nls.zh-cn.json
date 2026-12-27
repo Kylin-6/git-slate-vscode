@@ -1,6 +1,7 @@
 {
   "extension.description": "轻量、免费、高信息密度的一体化 Git 管理扩展：勾选局部提交、+N -M 统计、工作树管理、行内 Blame、合并 Diff 与三栏独立窗口 Git 日志。",
   "view.commitView.name": "提交与变更",
+  "view.activityBadge.name": "GitSlate 状态角标",
   "cmd.refresh": "刷新",
   "cmd.openCombinedDiff": "打开合并差异 (Combined Diff)",
   "cmd.openCommitDiff": "查看提交差异",

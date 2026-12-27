@@ -1,6 +1,7 @@
 {
   "extension.description": "Lightweight, free, high-density all-in-one Git workflow for VS Code: partial checkbox commits, +N -M stats, worktree manager, inline blame, combined diff, and 3-column Git Log.",
   "view.commitView.name": "Changes & Commit",
+  "view.activityBadge.name": "GitSlate Status Badge",
   "cmd.refresh": "Refresh",
   "cmd.openCombinedDiff": "Open Combined Diff",
   "cmd.openCommitDiff": "View Commit Diff",
