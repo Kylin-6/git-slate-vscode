@@ -5,6 +5,17 @@ All notable changes to **GitSlate** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.7.0] - 2026-12-28
+
+### Added
+- **Custom GitSlate Settings Panel**: Dedicated theme-native Settings tab accessible via the sidebar topbar gear icon (`⚙`) or `GitSlate: Open Settings`, featuring Global (User) / Workspace scope switching, live keyword & key search, category navigation with modified-count badges, per-item & full-scope reset, quick `settings.json` access, and full bidirectional sync with VS Code configuration.
+- **8 Curated Branch Graph Color Themes (`gitslate.graph.colorTheme`)**: Visual theme cards with live mini-DAG SVG previews and 8-color swatch strips (`Adaptive`, `Slate Glacier`, `Tokyo Night`, `Catppuccin Mocha`, `Nord Frost`, `Gruvbox Warm`, `Cyber Pulse`, `Sakura Dusk`) synced live across both the Sidebar Timeline and 3-column Git Log (lanes, nodes, and branch/remote/tag badges).
+- **Expanded Live Configuration (20 Settings)**: Added sidebar default view mode, Activity Bar badge mode (`all` / `active` / `off`), timeline default scope (`auto` / `current` / `all`), inline Blame date format (`short` / `relative` / `iso`) & summary length, Diff default scope (`single` / `all`) & ignore whitespace (`-w`), Pull strategy (`default` / `rebase` / `ff-only`), periodic background Auto Fetch, independent status bar item toggles, real-time file watcher toggle, and custom `git.path` with live `git --version` probe.
+
+### Fixed
+- **Windows & macOS Cross-Platform Path Matching**: Fixed Windows drive-letter casing mismatch (`C:\` from `git` vs `c:\` from VS Code `Uri.fsPath`) across repository lookup, Inline Blame, BlameCache invalidation, file history, worktrees, and diff views; upgraded symlink fallback to native `fs.realpathSync.native` for macOS APFS casing & `/var` / `/tmp` symlinks.
+- **Inline Blame Startup Refresh**: Subscribed `InlineBlameController` to `onDidChangeRepos` so already-open editors display inline Blame immediately once startup repository discovery completes.
+
 ## [0.6.0] - 2026-12-27
 
 ### Added

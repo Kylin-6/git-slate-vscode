@@ -36,9 +36,10 @@
 - 按文件内存缓存 `git blame --porcelain`，仅在保存或 `HEAD` 变更时刷新，上下切行 **0 ms 响应**。
 - 悬停卡片提供一键操作：**查看此次提交差异**、**在 Git 日志中定位**、**复制提交号**。
 
-### 5. 状态栏与 Worktree 快速切换
-- 底部状态栏提供紧凑入口（不与 VS Code 自带分支项重复）：`工作树 v`、`合并差异 / N 个改动`、`Git 日志`。
+### 5. 状态栏、Worktree 与自研设置面板
+- 底部状态栏提供紧凑入口（不与 VS Code 自带分支项重复）：`工作树 v`、`合并差异 / N 个改动`、`Git 日志`，三项均可在设置中单独开关。
 - 新建 Worktree 时可自动从当前工作树复制本地忽略文件（默认 `.clangd`、`compile_commands.json`、`.env`），开箱即用。
+- 点击侧边栏顶栏齿轮图标即可打开 **GitSlate 自研设置面板**：支持全局（用户）/ 当前工作区切换、实时搜索、与 `settings.json` 双向同步，内置 **8 套分支图配色主题**（含实时迷你分支图预览）及 Git 可执行路径一键检测。
 
 ---
 
@@ -52,10 +53,10 @@
 
 ```bash
 # 安装到默认配置文件
-code --install-extension git-slate-0.6.0.vsix
+code --install-extension git-slate-0.7.0.vsix
 
 # 若使用自定义 VS Code Profile
-code --profile "你的配置文件名" --install-extension git-slate-0.6.0.vsix
+code --profile "你的配置文件名" --install-extension git-slate-0.7.0.vsix
 ```
 
 安装完成后在 VS Code 中执行一次 **Developer: Reload Window** 即可生效。
@@ -79,15 +80,30 @@ code --profile "你的配置文件名" --install-extension git-slate-0.6.0.vsix
 
 ## 配置项
 
-可在 VS Code 设置中搜索 `GitSlate` 或直接编辑 `settings.json`：
+点击侧边栏顶栏齿轮图标 **⚙**（或执行 `GitSlate: 打开设置`）即可在自研设置面板中可视化配置，并与 VS Code 原生 `settings.json` 双向同步：
 
 | 配置项 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| `gitslate.inlineBlame.enabled` | `boolean` | `true` | 是否在当前光标行尾显示行内 Git Blame |
 | `gitslate.commitMode` | `"changelist" \| "staged"` | `"changelist"` | 侧边栏提交模式：勾选局部提交（不污染原暂存区）或传统暂存区模式 |
+| `gitslate.sidebar.defaultViewMode` | `"flat" \| "tree"` | `"flat"` | 变更列表默认展示方式（平铺列表或折叠目录树） |
+| `gitslate.sidebar.activityBadge` | `"all" \| "active" \| "off"` | `"all"` | 活动栏图标未提交数量角标统计方式 |
+| `gitslate.timeline.defaultScope` | `"auto" \| "all" \| "current"` | `"auto"` | 侧边栏时间线默认分支范围 |
+| `gitslate.graph.colorTheme` | `string` | `"adaptive"` | 分支图配色主题（8 套内置主题：`adaptive` / `slate` / `tokyo` / `catppuccin` / `nord` / `gruvbox` / `cyberpunk` / `sakura`） |
+| `gitslate.inlineBlame.enabled` | `boolean` | `true` | 是否在当前光标行尾显示行内 Git Blame |
+| `gitslate.inlineBlame.dateFormat` | `"short" \| "relative" \| "iso"` | `"short"` | 行内 Blame 日期显示格式 |
+| `gitslate.inlineBlame.maxSummaryLength` | `number` | `64` | 行内 Blame 提交摘要最大显示长度（`20`–`160`） |
+| `gitslate.diff.defaultScope` | `"single" \| "all"` | `"single"` | 合并差异默认浏览模式（单文件即时切换或全部连续滚动） |
 | `gitslate.diff.defaultLayout` | `"unified" \| "split"` | `"unified"` | Diff 查看器默认布局（统一视图或并排对比） |
+| `gitslate.diff.ignoreWhitespace` | `boolean` | `false` | 计算差异时忽略空白字符变化（`-w`） |
 | `gitslate.diff.maxFileSizeKB` | `number` | `512` | 单文件 Diff 自动降级保护阈值（KB，范围 `64`–`4096`） |
+| `gitslate.sync.pullStrategy` | `"default" \| "rebase" \| "ff-only"` | `"default"` | 点击拉取（Pull）时的合并策略 |
+| `gitslate.sync.autoFetchIntervalMinutes` | `number` | `0` | 后台定时 `git fetch` 间隔分钟数（`0` 为关闭） |
 | `gitslate.worktree.copyIgnoredFiles` | `string[]` | `[".clangd", "compile_commands.json", ".env"]` | 新建 Worktree 时自动复制的本地忽略文件列表 |
+| `gitslate.statusBar.showWorktree` | `boolean` | `true` | 是否在状态栏显示「工作树」入口 |
+| `gitslate.statusBar.showDiff` | `boolean` | `true` | 是否在状态栏显示「合并差异」入口 |
+| `gitslate.statusBar.showLog` | `boolean` | `true` | 是否在状态栏显示「Git 日志」入口 |
+| `gitslate.autoRefresh.enabled` | `boolean` | `true` | 是否开启工作区文件实时监听与自动刷新 |
+| `gitslate.git.path` | `string` | `""` | 自定义 `git` 可执行文件路径（留空使用系统 `PATH`） |
 
 ---
 
