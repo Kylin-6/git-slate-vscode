@@ -16,6 +16,7 @@ export default defineConfig({
         commit: resolve(__dirname, 'src/commit/main.tsx'),
         diff: resolve(__dirname, 'src/diff/main.tsx'),
         log: resolve(__dirname, 'src/log/main.tsx'),
+        settings: resolve(__dirname, 'src/settings/main.tsx'),
       },
       output: {
         entryFileNames: '[name].js',

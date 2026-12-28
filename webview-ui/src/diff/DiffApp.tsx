@@ -361,6 +361,10 @@ export function DiffApp() {
         lastClickedLineRef.current = {};
         if (!layoutInitialized.current) {
           setLayout(nextPayload.defaultLayout);
+          if (nextPayload.defaultScope) {
+            setViewScope(nextPayload.defaultScope);
+            viewScopeRef.current = nextPayload.defaultScope;
+          }
           layoutInitialized.current = true;
         }
 

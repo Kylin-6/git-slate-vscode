@@ -126,6 +126,12 @@
         "title": "%cmd.createStash%",
         "category": "GitSlate",
         "icon": "$(archive)"
+      },
+      {
+        "command": "gitslate.openSettings",
+        "title": "%cmd.openSettings%",
+        "category": "GitSlate",
+        "icon": "$(settings-gear)"
       }
     ],
     "keybindings": [
@@ -167,11 +173,6 @@
     "configuration": {
       "title": "GitSlate",
       "properties": {
-        "gitslate.inlineBlame.enabled": {
-          "type": "boolean",
-          "default": true,
-          "description": "%cfg.inlineBlame.enabled%"
-        },
         "gitslate.commitMode": {
           "type": "string",
           "enum": [
@@ -185,6 +186,89 @@
           "default": "changelist",
           "description": "%cfg.commitMode%"
         },
+        "gitslate.sidebar.defaultViewMode": {
+          "type": "string",
+          "enum": [
+            "flat",
+            "tree"
+          ],
+          "enumDescriptions": [
+            "%cfg.sidebar.defaultViewMode.flat%",
+            "%cfg.sidebar.defaultViewMode.tree%"
+          ],
+          "default": "flat",
+          "description": "%cfg.sidebar.defaultViewMode%"
+        },
+        "gitslate.sidebar.activityBadge": {
+          "type": "string",
+          "enum": [
+            "all",
+            "active",
+            "off"
+          ],
+          "enumDescriptions": [
+            "%cfg.sidebar.activityBadge.all%",
+            "%cfg.sidebar.activityBadge.active%",
+            "%cfg.sidebar.activityBadge.off%"
+          ],
+          "default": "all",
+          "description": "%cfg.sidebar.activityBadge%"
+        },
+        "gitslate.timeline.defaultScope": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "all",
+            "current"
+          ],
+          "enumDescriptions": [
+            "%cfg.timeline.defaultScope.auto%",
+            "%cfg.timeline.defaultScope.all%",
+            "%cfg.timeline.defaultScope.current%"
+          ],
+          "default": "auto",
+          "description": "%cfg.timeline.defaultScope%"
+        },
+        "gitslate.inlineBlame.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "%cfg.inlineBlame.enabled%"
+        },
+        "gitslate.inlineBlame.dateFormat": {
+          "type": "string",
+          "enum": [
+            "short",
+            "relative",
+            "iso"
+          ],
+          "enumDescriptions": [
+            "%cfg.inlineBlame.dateFormat.short%",
+            "%cfg.inlineBlame.dateFormat.relative%",
+            "%cfg.inlineBlame.dateFormat.iso%"
+          ],
+          "default": "short",
+          "description": "%cfg.inlineBlame.dateFormat%"
+        },
+        "gitslate.inlineBlame.maxSummaryLength": {
+          "type": "number",
+          "default": 64,
+          "minimum": 20,
+          "maximum": 160,
+          "description": "%cfg.inlineBlame.maxSummaryLength%"
+        },
+        "gitslate.diff.defaultScope": {
+          "type": "string",
+          "enum": [
+            "single",
+            "all"
+          ],
+          "enumDescriptions": [
+            "%cfg.diff.defaultScope.single%",
+            "%cfg.diff.defaultScope.all%"
+          ],
+          "default": "single",
+          "description": "%cfg.diff.defaultScope%"
+        },
         "gitslate.diff.defaultLayout": {
           "type": "string",
           "enum": [
@@ -194,12 +278,39 @@
           "default": "unified",
           "description": "%cfg.diff.defaultLayout%"
         },
+        "gitslate.diff.ignoreWhitespace": {
+          "type": "boolean",
+          "default": false,
+          "description": "%cfg.diff.ignoreWhitespace%"
+        },
         "gitslate.diff.maxFileSizeKB": {
           "type": "number",
           "default": 512,
           "minimum": 64,
           "maximum": 4096,
           "description": "%cfg.diff.maxFileSizeKB%"
+        },
+        "gitslate.sync.pullStrategy": {
+          "type": "string",
+          "enum": [
+            "default",
+            "rebase",
+            "ff-only"
+          ],
+          "enumDescriptions": [
+            "%cfg.sync.pullStrategy.default%",
+            "%cfg.sync.pullStrategy.rebase%",
+            "%cfg.sync.pullStrategy.ffOnly%"
+          ],
+          "default": "default",
+          "description": "%cfg.sync.pullStrategy%"
+        },
+        "gitslate.sync.autoFetchIntervalMinutes": {
+          "type": "number",
+          "default": 0,
+          "minimum": 0,
+          "maximum": 120,
+          "description": "%cfg.sync.autoFetchIntervalMinutes%"
         },
         "gitslate.worktree.copyIgnoredFiles": {
           "type": "array",
@@ -212,6 +323,31 @@
             ".env"
           ],
           "description": "%cfg.worktree.copyIgnoredFiles%"
+        },
+        "gitslate.statusBar.showWorktree": {
+          "type": "boolean",
+          "default": true,
+          "description": "%cfg.statusBar.showWorktree%"
+        },
+        "gitslate.statusBar.showDiff": {
+          "type": "boolean",
+          "default": true,
+          "description": "%cfg.statusBar.showDiff%"
+        },
+        "gitslate.statusBar.showLog": {
+          "type": "boolean",
+          "default": true,
+          "description": "%cfg.statusBar.showLog%"
+        },
+        "gitslate.autoRefresh.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "%cfg.autoRefresh.enabled%"
+        },
+        "gitslate.git.path": {
+          "type": "string",
+          "default": "",
+          "description": "%cfg.git.path%"
         }
       }
     }

@@ -1,3 +1,11 @@
+import type {
+  DiffScopeMode,
+  GitSlateSettings,
+  SettingKey,
+  SettingsPanelSnapshot,
+  SettingsScope,
+} from './settings.js';
+
 export type CommitMode = 'changelist' | 'staged';
 export type FileViewMode = 'flat' | 'tree';
 export type DiffLayoutMode = 'unified' | 'split';
@@ -145,7 +153,8 @@ export type CommitWebviewMessage =
   | { type: 'timelineCherryPick'; hash: string }
   | { type: 'timelineRevert'; hash: string }
   | { type: 'timelineReset'; hash: string; mode: ResetMode }
-  | { type: 'timelineCreateTag'; hash: string };
+  | { type: 'timelineCreateTag'; hash: string }
+  | { type: 'openSettings' };
 
 export type ExtToCommitWebviewMessage =
   | { type: 'state'; state: CommitSidebarState }
@@ -192,6 +201,7 @@ export interface CombinedDiffPayload {
   compareToHash?: string;
   focusPath?: string;
   defaultLayout: DiffLayoutMode;
+  defaultScope?: DiffScopeMode;
   files: DiffFile[];
   totalAdditions: number;
   totalDeletions: number;
@@ -383,7 +393,7 @@ export type ExtToLogWebviewMessage =
 
 // ===== Sidebar Timeline View Protocol =====
 
-export type TimelineBranchScope = 'auto' | 'all' | string;
+export type TimelineBranchScope = 'auto' | 'all' | 'current' | string;
 
 export interface TimelineSidebarState {
   branchScope: TimelineBranchScope;
@@ -393,3 +403,24 @@ export interface TimelineSidebarState {
   loading: boolean;
   loadingMore: boolean;
 }
+
+// ===== Settings Panel Protocol =====
+
+export type SettingsWebviewMessage =
+  | { type: 'ready' }
+  | { type: 'setScope'; scope: SettingsScope }
+  | {
+      type: 'updateSetting';
+      key: SettingKey;
+      value: GitSlateSettings[SettingKey];
+      scope: SettingsScope;
+    }
+  | { type: 'resetSetting'; key: SettingKey; scope: SettingsScope }
+  | { type: 'resetAll'; scope: SettingsScope }
+  | { type: 'openNativeJson'; scope: SettingsScope }
+  | { type: 'testGitPath'; path: string };
+
+export type ExtToSettingsWebviewMessage =
+  | { type: 'state'; state: SettingsPanelSnapshot }
+  | { type: 'gitProbeResult'; ok: boolean; text: string }
+  | { type: 'toast'; level: 'info' | 'error'; text: string };

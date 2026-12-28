@@ -23,12 +23,13 @@ export class ChangelistStateManager {
   constructor(
     private readonly memento: vscode.Memento,
     defaultCommitMode: CommitMode = 'changelist',
+    defaultViewMode: FileViewMode = 'flat',
   ) {
     const loaded = memento.get<PersistedState>(STORAGE_KEY);
     this.state = {
       activeRepoId: loaded?.activeRepoId,
       commitMode: loaded?.commitMode ?? defaultCommitMode,
-      viewMode: loaded?.viewMode ?? 'flat',
+      viewMode: loaded?.viewMode ?? defaultViewMode,
       repos: loaded?.repos ?? {},
     };
   }

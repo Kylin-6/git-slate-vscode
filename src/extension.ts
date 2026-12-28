@@ -1,28 +1,51 @@
 import * as vscode from 'vscode';
-import type { CommitMode } from './shared/protocol.js';
+import type { CommitMode, FileViewMode } from './shared/protocol.js';
+import { sanitizeSettingValue } from './shared/settings.js';
 import { relativePosixPathInside, tryNativeRealpath } from './git/pathUtils.js';
+import { setGitExecutablePath } from './git/runner.js';
 import { RepoStore } from './state/store.js';
 import { ChangelistStateManager } from './state/changelist.js';
 import { ActivityBadgeController } from './features/activityBadge.js';
+import { AutoFetchController } from './features/autoFetch.js';
 import { InlineBlameController } from './features/inlineBlame.js';
 import { showBranchQuickPick, showWorktreeQuickPick } from './features/worktreePicker.js';
 import { CombinedDiffManager } from './views/combinedDiffManager.js';
 import { CommitViewProvider } from './views/commitViewProvider.js';
 import { GitLogPanelManager, type SerializedGitLogState } from './views/gitLogPanelManager.js';
+import {
+  SettingsPanelManager,
+  type SerializedSettingsState,
+} from './views/settingsPanelManager.js';
 import { stashPush, undoLastCommit } from './git/operations.js';
 
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
-  const defaultCommitMode = vscode.workspace
-    .getConfiguration('gitslate')
-    .get<CommitMode>('commitMode', 'changelist');
+  const initialCfg = vscode.workspace.getConfiguration('gitslate');
+  const defaultCommitMode: CommitMode = sanitizeSettingValue(
+    'commitMode',
+    initialCfg.get('commitMode'),
+  );
+  const defaultViewMode: FileViewMode = sanitizeSettingValue(
+    'sidebar.defaultViewMode',
+    initialCfg.get('sidebar.defaultViewMode'),
+  );
+  setGitExecutablePath(sanitizeSettingValue('git.path', initialCfg.get('git.path')));
 
   const store = new RepoStore();
-  const changelist = new ChangelistStateManager(context.workspaceState, defaultCommitMode);
+  store.setAutoRefreshEnabled(
+    sanitizeSettingValue('autoRefresh.enabled', initialCfg.get('autoRefresh.enabled')),
+  );
+  const changelist = new ChangelistStateManager(
+    context.workspaceState,
+    defaultCommitMode,
+    defaultViewMode,
+  );
   const diffManager = new CombinedDiffManager(context.extensionUri, store);
   const gitLogManager = new GitLogPanelManager(context.extensionUri, store, diffManager);
+  const settingsManager = new SettingsPanelManager(context.extensionUri);
   const inlineBlame = new InlineBlameController(store);
   const commitView = new CommitViewProvider(context.extensionUri, store, changelist, diffManager);
   const activityBadge = new ActivityBadgeController(store, commitView);
+  const autoFetch = new AutoFetchController(store);
 
   const statusWorktreeBtn = vscode.window.createStatusBarItem(
     'gitslate.status.worktree',
@@ -61,32 +84,62 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       statusLogBtn.hide();
       return;
     }
+
+    const cfg = vscode.workspace.getConfiguration('gitslate');
+    const showWorktree = sanitizeSettingValue('statusBar.showWorktree', cfg.get('statusBar.showWorktree'));
+    const showDiff = sanitizeSettingValue('statusBar.showDiff', cfg.get('statusBar.showDiff'));
+    const showLog = sanitizeSettingValue('statusBar.showLog', cfg.get('statusBar.showLog'));
+
     const currentWt = snapshot.worktrees.find((w) => w.isCurrent);
     statusWorktreeBtn.text = `$(folder-library) ${currentWt?.name ?? '主工作树'} $(chevron-down)`;
     statusWorktreeBtn.tooltip = `GitSlate · 切换或管理工作树 (${snapshot.worktrees.length} 个)`;
-    statusWorktreeBtn.show();
+    if (showWorktree) statusWorktreeBtn.show();
+    else statusWorktreeBtn.hide();
 
     const changeTotal = snapshot.changes.length + snapshot.untracked.length;
     statusDiffBtn.text =
       changeTotal > 0 ? `$(diff-multiple) ${changeTotal} 个改动` : '$(diff-multiple) 合并差异';
-    statusDiffBtn.show();
+    if (showDiff) statusDiffBtn.show();
+    else statusDiffBtn.hide();
 
-    statusLogBtn.show();
+    if (showLog) statusLogBtn.show();
+    else statusLogBtn.hide();
   };
 
   context.subscriptions.push(
     store,
     diffManager,
     gitLogManager,
+    settingsManager,
     inlineBlame,
     commitView,
     activityBadge,
+    autoFetch,
     statusWorktreeBtn,
     statusDiffBtn,
     statusLogBtn,
     store.onDidUpdateSnapshot(updateStatusBar),
     store.onDidChangeRepos(updateStatusBar),
     commitView.onDidChangeActiveRepo(updateStatusBar),
+    vscode.workspace.onDidChangeConfiguration((e) => {
+      const cfg = vscode.workspace.getConfiguration('gitslate');
+      if (e.affectsConfiguration('gitslate.git.path')) {
+        setGitExecutablePath(sanitizeSettingValue('git.path', cfg.get('git.path')));
+        void store.discover().then(() => store.refreshAll());
+      }
+      if (e.affectsConfiguration('gitslate.autoRefresh.enabled')) {
+        store.setAutoRefreshEnabled(
+          sanitizeSettingValue('autoRefresh.enabled', cfg.get('autoRefresh.enabled')),
+        );
+      }
+      if (
+        e.affectsConfiguration('gitslate.statusBar.showWorktree') ||
+        e.affectsConfiguration('gitslate.statusBar.showDiff') ||
+        e.affectsConfiguration('gitslate.statusBar.showLog')
+      ) {
+        updateStatusBar();
+      }
+    }),
     vscode.window.registerWebviewViewProvider(CommitViewProvider.viewId, commitView, {
       webviewOptions: { retainContextWhenHidden: true },
     }),
@@ -94,6 +147,15 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       async deserializeWebviewPanel(panel: vscode.WebviewPanel, state: SerializedGitLogState) {
         await gitLogManager.deserialize(panel, state);
       },
+    }),
+    vscode.window.registerWebviewPanelSerializer(SettingsPanelManager.viewType, {
+      async deserializeWebviewPanel(panel: vscode.WebviewPanel, state: SerializedSettingsState) {
+        settingsManager.deserialize(panel, state);
+      },
+    }),
+
+    vscode.commands.registerCommand('gitslate.openSettings', () => {
+      settingsManager.open();
     }),
 
     vscode.commands.registerCommand('gitslate.refresh', async () => {

@@ -579,7 +579,9 @@ export function TimelinePane({
       ? '自动'
       : timeline.branchScope === 'all'
         ? '全部'
-        : timeline.branchScope;
+        : timeline.branchScope === 'current'
+          ? '当前'
+          : timeline.branchScope;
 
   return (
     <div class={`wg-tl-pane${collapsed ? ' collapsed' : ''}${dragging ? ' dragging' : ''}`}>

@@ -1,12 +1,15 @@
 import * as vscode from 'vscode';
 import type { RepoStatusSnapshot } from '../shared/protocol.js';
+import { sanitizeSettingValue, type ActivityBadgeMode } from '../shared/settings.js';
 import type { RepoStore } from '../state/store.js';
 
 export const ACTIVITY_BADGE_VIEW_ID = 'gitslate.activityBadge';
 
 export interface BadgeTargetView {
   setBadge(badge: vscode.ViewBadge | undefined): boolean;
+  getActiveRepoId?: () => string | null;
   readonly onDidChangeResolved: vscode.Event<boolean>;
+  readonly onDidChangeActiveRepo?: vscode.Event<string | null>;
 }
 
 export function computeActivityBadge(
@@ -60,6 +63,7 @@ export function computeActivityBadge(
 export class ActivityBadgeController implements vscode.Disposable {
   private readonly fallbackView: vscode.TreeView<never>;
   private readonly disposables: vscode.Disposable[] = [];
+  private mode: ActivityBadgeMode;
 
   constructor(
     private readonly store: Pick<
@@ -67,7 +71,10 @@ export class ActivityBadgeController implements vscode.Disposable {
       'getRepos' | 'getSnapshot' | 'onDidChangeRepos' | 'onDidUpdateSnapshot'
     >,
     private readonly commitView: BadgeTargetView,
+    initialMode?: ActivityBadgeMode,
   ) {
+    this.mode = initialMode ?? this.readConfiguredMode();
+
     const emptyProvider: vscode.TreeDataProvider<never> = {
       getTreeItem: () => {
         throw new Error('Activity badge anchor view has no items');
@@ -85,19 +92,56 @@ export class ActivityBadgeController implements vscode.Disposable {
       this.commitView.onDidChangeResolved(() => this.refresh()),
     );
 
+    if (this.commitView.onDidChangeActiveRepo) {
+      this.disposables.push(this.commitView.onDidChangeActiveRepo(() => this.refresh()));
+    }
+
+    if (vscode.workspace?.onDidChangeConfiguration) {
+      this.disposables.push(
+        vscode.workspace.onDidChangeConfiguration((e) => {
+          if (e.affectsConfiguration('gitslate.sidebar.activityBadge')) {
+            this.mode = this.readConfiguredMode();
+            this.refresh();
+          }
+        }),
+      );
+    }
+
+    this.refresh();
+  }
+
+  private readConfiguredMode(): ActivityBadgeMode {
+    const raw = vscode.workspace?.getConfiguration?.('gitslate')?.get('sidebar.activityBadge');
+    return sanitizeSettingValue('sidebar.activityBadge', raw);
+  }
+
+  setMode(mode: ActivityBadgeMode): void {
+    this.mode = mode;
     this.refresh();
   }
 
   refresh(): void {
-    const snapshots: RepoStatusSnapshot[] = [];
-    for (const repo of this.store.getRepos()) {
-      const snapshot = this.store.getSnapshot(repo.id);
-      if (snapshot) {
-        snapshots.push(snapshot);
+    let badge: vscode.ViewBadge | undefined;
+
+    if (this.mode !== 'off') {
+      const snapshots: RepoStatusSnapshot[] = [];
+      if (this.mode === 'active' && this.commitView.getActiveRepoId) {
+        const activeId = this.commitView.getActiveRepoId();
+        const snapshot = activeId ? this.store.getSnapshot(activeId) : undefined;
+        if (snapshot) {
+          snapshots.push(snapshot);
+        }
+      } else {
+        for (const repo of this.store.getRepos()) {
+          const snapshot = this.store.getSnapshot(repo.id);
+          if (snapshot) {
+            snapshots.push(snapshot);
+          }
+        }
       }
+      badge = computeActivityBadge(snapshots);
     }
 
-    const badge = computeActivityBadge(snapshots);
     if (this.commitView.setBadge(badge)) {
       this.fallbackView.badge = undefined;
     } else {

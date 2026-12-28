@@ -1,7 +1,13 @@
 import * as vscode from 'vscode';
 import { BlameCache, type BlameLineInfo } from '../git/blame.js';
 import { pathsEqual } from '../git/pathUtils.js';
-import { formatBlameChineseDate, formatRelativeChineseTime } from '../git/timeFormat.js';
+import {
+  formatBlameChineseDate,
+  formatBlameIsoDate,
+  formatDetailRelativeTime,
+  formatRelativeChineseTime,
+} from '../git/timeFormat.js';
+import { sanitizeSettingValue, type BlameDateFormat } from '../shared/settings.js';
 import type { RepoStore } from '../state/store.js';
 
 export class InlineBlameController implements vscode.Disposable {
@@ -9,11 +15,17 @@ export class InlineBlameController implements vscode.Disposable {
   private readonly decorationType: vscode.TextEditorDecorationType;
   private readonly disposables: vscode.Disposable[] = [];
   private enabled: boolean;
+  private dateFormat: BlameDateFormat;
+  private maxSummaryLength: number;
 
   constructor(private readonly store: RepoStore) {
-    this.enabled = vscode.workspace
-      .getConfiguration('gitslate')
-      .get<boolean>('inlineBlame.enabled', true);
+    const cfg = vscode.workspace.getConfiguration('gitslate');
+    this.enabled = cfg.get<boolean>('inlineBlame.enabled', true);
+    this.dateFormat = sanitizeSettingValue('inlineBlame.dateFormat', cfg.get('inlineBlame.dateFormat'));
+    this.maxSummaryLength = sanitizeSettingValue(
+      'inlineBlame.maxSummaryLength',
+      cfg.get('inlineBlame.maxSummaryLength'),
+    );
 
     this.decorationType = vscode.window.createTextEditorDecorationType({
       after: {
@@ -55,10 +67,21 @@ export class InlineBlameController implements vscode.Disposable {
         }
       }),
       vscode.workspace.onDidChangeConfiguration((e) => {
-        if (e.affectsConfiguration('gitslate.inlineBlame.enabled')) {
-          this.enabled = vscode.workspace
-            .getConfiguration('gitslate')
-            .get<boolean>('inlineBlame.enabled', true);
+        if (
+          e.affectsConfiguration('gitslate.inlineBlame.enabled') ||
+          e.affectsConfiguration('gitslate.inlineBlame.dateFormat') ||
+          e.affectsConfiguration('gitslate.inlineBlame.maxSummaryLength')
+        ) {
+          const nextCfg = vscode.workspace.getConfiguration('gitslate');
+          this.enabled = nextCfg.get<boolean>('inlineBlame.enabled', true);
+          this.dateFormat = sanitizeSettingValue(
+            'inlineBlame.dateFormat',
+            nextCfg.get('inlineBlame.dateFormat'),
+          );
+          this.maxSummaryLength = sanitizeSettingValue(
+            'inlineBlame.maxSummaryLength',
+            nextCfg.get('inlineBlame.maxSummaryLength'),
+          );
           this.refreshActive();
         }
       }),
@@ -136,9 +159,16 @@ export class InlineBlameController implements vscode.Disposable {
     const lineText = editor.document.lineAt(lineZeroBased);
     const range = new vscode.Range(lineZeroBased, lineText.range.end.character, lineZeroBased, lineText.range.end.character);
 
+    const formattedDate =
+      this.dateFormat === 'iso'
+        ? formatBlameIsoDate(info.authorTime)
+        : this.dateFormat === 'relative'
+          ? formatDetailRelativeTime(info.authorTime)
+          : formatBlameChineseDate(info.authorTime);
+
     const contentText = info.isUncommitted
       ? '你 · 未提交的更改'
-      : `${info.author}, ${formatBlameChineseDate(info.authorTime)} · ${truncate(info.summary, 64)}`;
+      : `${info.author}, ${formattedDate} · ${truncate(info.summary, this.maxSummaryLength)}`;
 
     const hoverMessage = this.buildHoverMarkdown(repoRoot, info);
 

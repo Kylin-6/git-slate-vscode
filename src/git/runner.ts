@@ -35,12 +35,43 @@ export class GitCommandError extends Error {
 const DEFAULT_TIMEOUT_MS = 30_000;
 const DEFAULT_MAX_BUFFER = 32 * 1024 * 1024; // 32 MiB
 
+let gitExecutable = 'git';
+
+export function setGitExecutablePath(customPath: string): void {
+  const trimmed = customPath.trim();
+  gitExecutable = trimmed || 'git';
+}
+
+export function getGitExecutablePath(): string {
+  return gitExecutable;
+}
+
+export function probeGitVersion(customPath?: string): Promise<{ ok: boolean; text: string }> {
+  const executable = customPath?.trim() || gitExecutable;
+  return new Promise((resolve) => {
+    execFile(
+      executable,
+      ['--version'],
+      { encoding: 'utf8', timeout: 5000, windowsHide: true },
+      (error, stdout, stderr) => {
+        if (error) {
+          const msg = (stderr || error.message || '无法执行 git').trim();
+          resolve({ ok: false, text: `检测失败（${executable}）：${msg}` });
+          return;
+        }
+        const versionLine = (stdout || '').trim().split(/\r?\n/)[0] || 'git available';
+        resolve({ ok: true, text: `${versionLine}（${executable}）` });
+      },
+    );
+  });
+}
+
 export function runGit(args: string[], options: GitRunOptions): Promise<GitRunResult> {
   const fullArgs = ['-c', 'core.quotepath=false', ...args];
 
   return new Promise((resolve, reject) => {
     const child = execFile(
-      'git',
+      gitExecutable,
       fullArgs,
       {
         cwd: options.cwd,

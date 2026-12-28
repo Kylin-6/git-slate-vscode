@@ -6,11 +6,12 @@ import type {
   TimelineSidebarState,
 } from '../shared/protocol.js';
 import { getTimelineLogPage, resolveTimelineBaseCommit } from '../git/log.js';
+import type { TimelineDefaultScope } from '../shared/settings.js';
 
 const PAGE_SIZE = 80;
 
 export class TimelineController implements vscode.Disposable {
-  private branchScope: TimelineBranchScope = 'auto';
+  private branchScope: TimelineBranchScope;
   private commits: GitLogCommitRow[] = [];
   private baseCommitHash: string | null = null;
   private hasMore = false;
@@ -19,7 +20,17 @@ export class TimelineController implements vscode.Disposable {
   private lastReloadKey = '';
   private loadAbort: AbortController | undefined;
 
-  constructor(private readonly onDidChange: () => void) {}
+  constructor(
+    private readonly onDidChange: () => void,
+    private readonly getDefaultScope: () => TimelineDefaultScope = () => 'auto',
+  ) {
+    this.branchScope = this.getDefaultScope();
+  }
+
+  applyDefaultScope(scope: TimelineDefaultScope): void {
+    this.branchScope = scope;
+    this.lastReloadKey = '';
+  }
 
   getState(): TimelineSidebarState {
     return {
@@ -33,7 +44,7 @@ export class TimelineController implements vscode.Disposable {
   }
 
   resetForRepoSwitch(): void {
-    this.branchScope = 'auto';
+    this.branchScope = this.getDefaultScope();
     this.commits = [];
     this.baseCommitHash = null;
     this.hasMore = false;
@@ -154,8 +165,13 @@ export class TimelineController implements vscode.Disposable {
     const items: ScopePickItem[] = [
       {
         label: `$(git-branch) 自动`,
-        description: `当前分支 (${snapshot.branch})${this.branchScope === 'auto' ? ' · 已选' : ''}`,
+        description: `当前分支 (${snapshot.branch}，落后时含上游)${this.branchScope === 'auto' ? ' · 已选' : ''}`,
         scope: 'auto',
+      },
+      {
+        label: `$(target) 仅当前分支`,
+        description: `仅 HEAD (${snapshot.branch})${this.branchScope === 'current' ? ' · 已选' : ''}`,
+        scope: 'current',
       },
       {
         label: `$(repo-forked) 全部`,

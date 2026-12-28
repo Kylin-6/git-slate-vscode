@@ -17,6 +17,10 @@ let createdTreeViewId: string | undefined;
 let mockFallbackView: MockTreeView;
 
 vi.mock('vscode', () => ({
+  workspace: {
+    getConfiguration: () => ({ get: () => undefined }),
+    onDidChangeConfiguration: vi.fn(() => ({ dispose: vi.fn() })),
+  },
   window: {
     createTreeView: vi.fn((viewId: string) => {
       createdTreeViewId = viewId;
@@ -211,5 +215,47 @@ describe('ActivityBadgeController', () => {
     controller.dispose();
     expect(mockFallbackView.badge).toBeUndefined();
     expect(mockFallbackView.dispose).toHaveBeenCalledTimes(1);
+  });
+
+  it('supports active-only and off activity badge modes', () => {
+    repos = [
+      { id: 'repo-a', name: 'repo-a', root: '/workspace/repo-a' },
+      { id: 'repo-b', name: 'repo-b', root: '/workspace/repo-b' },
+    ];
+    snapshots.set('repo-a', makeSnapshot('repo-a', [makeFile('a.ts')]));
+    snapshots.set('repo-b', makeSnapshot('repo-b', [makeFile('b1.ts'), makeFile('b2.ts')]));
+
+    const onDidChangeActiveRepo = createEmitter<string | null>();
+    let activeRepoId: string | null = 'repo-a';
+    const target: BadgeTargetView = {
+      ...commitView,
+      getActiveRepoId: () => activeRepoId,
+      onDidChangeActiveRepo: onDidChangeActiveRepo.event,
+    };
+
+    const controller = new ActivityBadgeController(
+      {
+        getRepos: () => repos,
+        getSnapshot: (id) => snapshots.get(id),
+        onDidChangeRepos: onDidChangeRepos.event,
+        onDidUpdateSnapshot: onDidUpdateSnapshot.event,
+      },
+      target,
+      'all',
+    );
+
+    expect(mockFallbackView.badge?.value).toBe(3);
+
+    controller.setMode('active');
+    expect(mockFallbackView.badge?.value).toBe(1);
+
+    activeRepoId = 'repo-b';
+    onDidChangeActiveRepo.fire('repo-b');
+    expect(mockFallbackView.badge?.value).toBe(2);
+
+    controller.setMode('off');
+    expect(mockFallbackView.badge).toBeUndefined();
+
+    controller.dispose();
   });
 });

@@ -26,6 +26,7 @@ export class RepoStore implements vscode.Disposable {
   private inFlightRefresh = new Map<string, Promise<RepoStatusSnapshot | undefined>>();
   private queuedRefresh = new Set<string>();
   private abortControllers = new Map<string, AbortController>();
+  private autoRefreshEnabled = true;
   private disposables: vscode.Disposable[] = [];
 
   private readonly _onDidChangeRepos = new vscode.EventEmitter<void>();
@@ -43,12 +44,14 @@ export class RepoStore implements vscode.Disposable {
         void this.discover().then(() => this.refreshAll());
       }),
       vscode.workspace.onDidSaveTextDocument((doc) => {
+        if (!this.autoRefreshEnabled) return;
         const repo = this.findRepoForPath(doc.uri.fsPath);
         if (repo) {
           this.scheduleRefresh(repo.id, 120);
         }
       }),
       vscode.workspace.onDidCreateFiles((e) => {
+        if (!this.autoRefreshEnabled) return;
         for (const f of e.files) {
           const repo = this.findRepoForPath(f.fsPath);
           if (repo) {
@@ -57,6 +60,7 @@ export class RepoStore implements vscode.Disposable {
         }
       }),
       vscode.workspace.onDidDeleteFiles((e) => {
+        if (!this.autoRefreshEnabled) return;
         for (const f of e.files) {
           const repo = this.findRepoForPath(f.fsPath);
           if (repo) {
@@ -65,6 +69,7 @@ export class RepoStore implements vscode.Disposable {
         }
       }),
       vscode.workspace.onDidRenameFiles((e) => {
+        if (!this.autoRefreshEnabled) return;
         for (const f of e.files) {
           const repo = this.findRepoForPath(f.newUri.fsPath) ?? this.findRepoForPath(f.oldUri.fsPath);
           if (repo) {
@@ -73,6 +78,7 @@ export class RepoStore implements vscode.Disposable {
         }
       }),
       vscode.window.onDidChangeWindowState((state) => {
+        if (!this.autoRefreshEnabled) return;
         if (state.focused) {
           for (const repoId of this.repos.keys()) {
             this.scheduleRefresh(repoId, 250);
@@ -80,6 +86,10 @@ export class RepoStore implements vscode.Disposable {
         }
       }),
     );
+  }
+
+  setAutoRefreshEnabled(enabled: boolean): void {
+    this.autoRefreshEnabled = enabled;
   }
 
   getRepos(): RepoSummary[] {
@@ -155,6 +165,7 @@ export class RepoStore implements vscode.Disposable {
     for (const dir of gitMetaDirs) {
       try {
         const watcher = fs.watch(dir, { persistent: false }, (_eventType, filename) => {
+          if (!this.autoRefreshEnabled) return;
           const name = typeof filename === 'string' ? filename : '';
           if (name.endsWith('.lock')) {
             return;
@@ -184,6 +195,7 @@ export class RepoStore implements vscode.Disposable {
           new vscode.RelativePattern(vscode.Uri.file(dir), '**'),
         );
         const onGitRefChange = (uri: vscode.Uri) => {
+          if (!this.autoRefreshEnabled) return;
           if (uri.fsPath.endsWith('.lock')) {
             return;
           }
@@ -219,6 +231,9 @@ export class RepoStore implements vscode.Disposable {
   }
 
   private enqueueWorkingTreePath(repoId: string, filePath: string): void {
+    if (!this.autoRefreshEnabled) {
+      return;
+    }
     const repo = this.repos.get(repoId);
     if (!repo) {
       return;

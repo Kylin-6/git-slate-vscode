@@ -3,6 +3,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import * as crypto from 'node:crypto';
 import type { GitStashItem, LastCommitInfo } from '../shared/protocol.js';
+import type { PullStrategy } from '../shared/settings.js';
 import { runGit } from './runner.js';
 import { formatRelativeChineseTime } from './timeFormat.js';
 
@@ -235,8 +236,17 @@ export async function publishBranch(repoRoot: string, branch: string): Promise<v
   await runGit(['push', '-u', remote, branch], { cwd: repoRoot, timeoutMs: 60_000 });
 }
 
-export async function pullRepo(repoRoot: string): Promise<void> {
-  await runGit(['pull'], { cwd: repoRoot, timeoutMs: 60_000 });
+export async function pullRepo(
+  repoRoot: string,
+  strategy: PullStrategy = 'default',
+): Promise<void> {
+  const args = ['pull'];
+  if (strategy === 'rebase') {
+    args.push('--rebase');
+  } else if (strategy === 'ff-only') {
+    args.push('--ff-only');
+  }
+  await runGit(args, { cwd: repoRoot, timeoutMs: 60_000 });
 }
 
 export async function fetchRepo(repoRoot: string): Promise<void> {

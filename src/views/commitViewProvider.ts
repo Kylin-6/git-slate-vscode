@@ -10,6 +10,7 @@ import type { RepoStore } from '../state/store.js';
 import type { ChangelistStateManager } from '../state/changelist.js';
 import type { CombinedDiffManager } from './combinedDiffManager.js';
 import { pathsEqual } from '../git/pathUtils.js';
+import { sanitizeSettingValue } from '../shared/settings.js';
 import {
   addToGitignore,
   checkoutBranch,
@@ -63,11 +64,42 @@ export class CommitViewProvider implements vscode.WebviewViewProvider, vscode.Di
     private readonly changelist: ChangelistStateManager,
     private readonly diffManager: CombinedDiffManager,
   ) {
-    this.timeline = new TimelineController(() => this.pushState());
+    this.timeline = new TimelineController(
+      () => this.pushState(),
+      () =>
+        sanitizeSettingValue(
+          'timeline.defaultScope',
+          vscode.workspace.getConfiguration('gitslate').get('timeline.defaultScope'),
+        ),
+    );
     this.disposables.push(
       this.timeline,
       this._onDidChangeActiveRepo,
       this._onDidChangeResolved,
+      vscode.workspace.onDidChangeConfiguration((e) => {
+        const cfg = vscode.workspace.getConfiguration('gitslate');
+        let dirty = false;
+        if (e.affectsConfiguration('gitslate.commitMode')) {
+          this.changelist.setCommitMode(sanitizeSettingValue('commitMode', cfg.get('commitMode')));
+          dirty = true;
+        }
+        if (e.affectsConfiguration('gitslate.sidebar.defaultViewMode')) {
+          this.changelist.setViewMode(
+            sanitizeSettingValue('sidebar.defaultViewMode', cfg.get('sidebar.defaultViewMode')),
+          );
+          dirty = true;
+        }
+        if (e.affectsConfiguration('gitslate.timeline.defaultScope')) {
+          this.timeline.applyDefaultScope(
+            sanitizeSettingValue('timeline.defaultScope', cfg.get('timeline.defaultScope')),
+          );
+          void this.syncTimeline(true);
+          dirty = true;
+        }
+        if (dirty) {
+          this.pushState();
+        }
+      }),
       this.store.onDidChangeRepos(() => {
         this.pushState();
         void this.syncTimeline(true);
@@ -318,6 +350,10 @@ export class CommitViewProvider implements vscode.WebviewViewProvider, vscode.Di
         }
         return;
 
+      case 'openSettings':
+        await vscode.commands.executeCommand('gitslate.openSettings');
+        return;
+
       case 'copyText':
         await vscode.env.clipboard.writeText(msg.text);
         this.postToast('info', '已复制到剪贴板');
@@ -388,7 +424,11 @@ export class CommitViewProvider implements vscode.WebviewViewProvider, vscode.Di
           } else if (msg.action === 'push') {
             await pushRepo(repo.root);
           } else if (msg.action === 'pull') {
-            await pullRepo(repo.root);
+            const strategy = sanitizeSettingValue(
+              'sync.pullStrategy',
+              vscode.workspace.getConfiguration('gitslate').get('sync.pullStrategy'),
+            );
+            await pullRepo(repo.root, strategy);
           } else {
             await fetchRepo(repo.root);
           }

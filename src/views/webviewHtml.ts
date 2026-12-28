@@ -4,7 +4,7 @@ import * as vscode from 'vscode';
 export function buildWebviewHtml(
   webview: vscode.Webview,
   extensionUri: vscode.Uri,
-  entryName: 'commit' | 'diff' | 'log',
+  entryName: 'commit' | 'diff' | 'log' | 'settings',
   title: string,
 ): string {
   const nonce = crypto.randomBytes(16).toString('base64');

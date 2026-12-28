@@ -301,16 +301,19 @@ export async function getWorkingCombinedDiff(
     stagedOnly?: boolean;
     focusPath?: string;
     defaultLayout?: 'unified' | 'split';
+    defaultScope?: 'single' | 'all';
+    ignoreWhitespace?: boolean;
     maxFileSizeKB?: number;
     signal?: AbortSignal;
   } = {},
 ): Promise<CombinedDiffPayload> {
   const maxFileSizeKB = options.maxFileSizeKB ?? 512;
   const stagedOnly = Boolean(options.stagedOnly);
+  const wsArgs = options.ignoreWhitespace ? ['-w'] : [];
   const files: DiffFile[] = [];
 
   if (stagedOnly) {
-    const res = await runGit(['diff', '--cached', '--no-color', '-U3'], {
+    const res = await runGit(['diff', '--cached', '--no-color', '-U3', ...wsArgs], {
       cwd: repoRoot,
       signal: options.signal,
       allowNonZeroExit: true,
@@ -323,12 +326,12 @@ export async function getWorkingCombinedDiff(
         signal: options.signal,
         allowNonZeroExit: true,
       }),
-      runGit(['diff', '--no-color', '-U3'], {
+      runGit(['diff', '--no-color', '-U3', ...wsArgs], {
         cwd: repoRoot,
         signal: options.signal,
         allowNonZeroExit: true,
       }),
-      runGit(['diff', '--cached', '--no-color', '-U3'], {
+      runGit(['diff', '--cached', '--no-color', '-U3', ...wsArgs], {
         cwd: repoRoot,
         signal: options.signal,
         allowNonZeroExit: true,
@@ -379,6 +382,7 @@ export async function getWorkingCombinedDiff(
     mode: stagedOnly ? 'staged' : 'working',
     focusPath: options.focusPath,
     defaultLayout: options.defaultLayout ?? 'unified',
+    defaultScope: options.defaultScope ?? 'single',
     files,
     totalAdditions,
     totalDeletions,
@@ -391,13 +395,16 @@ export async function getCommitCombinedDiff(
   options: {
     focusPath?: string;
     defaultLayout?: 'unified' | 'split';
+    defaultScope?: 'single' | 'all';
+    ignoreWhitespace?: boolean;
     maxFileSizeKB?: number;
     signal?: AbortSignal;
   } = {},
 ): Promise<CombinedDiffPayload> {
   const maxFileSizeKB = options.maxFileSizeKB ?? 512;
+  const wsArgs = options.ignoreWhitespace ? ['-w'] : [];
   const result = await runGit(
-    ['show', '--format=%h%x00%s%x00%an%x00', '--patch', '--no-color', '-U3', commitHash],
+    ['show', '--format=%h%x00%s%x00%an%x00', '--patch', '--no-color', '-U3', ...wsArgs, commitHash],
     { cwd: repoRoot, signal: options.signal },
   );
   const [shortHash = commitHash.slice(0, 7), subject = '', author = '', patch = ''] =
@@ -419,6 +426,7 @@ export async function getCommitCombinedDiff(
     commitHash,
     focusPath: options.focusPath,
     defaultLayout: options.defaultLayout ?? 'unified',
+    defaultScope: options.defaultScope ?? 'single',
     files,
     totalAdditions,
     totalDeletions,
@@ -432,14 +440,17 @@ export async function getRangeCombinedDiff(
   options: {
     focusPath?: string;
     defaultLayout?: 'unified' | 'split';
+    defaultScope?: 'single' | 'all';
+    ignoreWhitespace?: boolean;
     maxFileSizeKB?: number;
     signal?: AbortSignal;
   } = {},
 ): Promise<CombinedDiffPayload> {
   const maxFileSizeKB = options.maxFileSizeKB ?? 512;
+  const wsArgs = options.ignoreWhitespace ? ['-w'] : [];
   const diffArgs = toHash
-    ? ['diff', '--no-color', '-U3', fromHash, toHash]
-    : ['diff', '--no-color', '-U3', fromHash];
+    ? ['diff', '--no-color', '-U3', ...wsArgs, fromHash, toHash]
+    : ['diff', '--no-color', '-U3', ...wsArgs, fromHash];
 
   const diffRes = await runGit(diffArgs, {
     cwd: repoRoot,
@@ -467,6 +478,7 @@ export async function getRangeCombinedDiff(
     compareToHash: toHash,
     focusPath: options.focusPath,
     defaultLayout: options.defaultLayout ?? 'unified',
+    defaultScope: options.defaultScope ?? 'single',
     files,
     totalAdditions,
     totalDeletions,

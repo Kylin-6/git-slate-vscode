@@ -689,6 +689,13 @@ export function CommitApp() {
               class={`codicon ${state.viewMode === 'tree' ? 'codicon-list-tree' : 'codicon-list-flat'}`}
             />
           </button>
+          <button
+            class="wg-icon-btn"
+            title="GitSlate 设置"
+            onClick={() => vscode.postMessage({ type: 'openSettings' })}
+          >
+            <i class="codicon codicon-settings-gear" />
+          </button>
           <button class="wg-icon-btn" title="更多操作" onClick={openMoreMenu}>
             <i class="codicon codicon-ellipsis" />
           </button>

@@ -494,7 +494,7 @@ export async function resolveTimelineBaseCommit(
 export async function getTimelineLogPage(
   repoRoot: string,
   options: {
-    scope: 'auto' | 'all' | string;
+    scope: 'auto' | 'all' | 'current' | string;
     upstream?: string | null;
     includeUpstream?: boolean;
     limit?: number;
@@ -513,6 +513,8 @@ export async function getTimelineLogPage(
     if (options.includeUpstream && options.upstream) {
       revArgs.push(options.upstream);
     }
+  } else if (options.scope === 'current') {
+    revArgs.push('HEAD');
   } else {
     revArgs.push(options.scope);
   }

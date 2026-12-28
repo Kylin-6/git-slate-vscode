@@ -7,6 +7,7 @@ import type {
   DiffWebviewMessage,
   ExtToDiffWebviewMessage,
 } from '../shared/protocol.js';
+import type { DiffScopeMode } from '../shared/settings.js';
 import {
   applyHunkAction,
   applyLineAction,
@@ -66,6 +67,14 @@ export class CombinedDiffManager implements vscode.Disposable {
         ) {
           void this.pushSyntaxTheme();
         }
+        if (
+          this.panel &&
+          this.ctx &&
+          (e.affectsConfiguration('gitslate.diff.ignoreWhitespace') ||
+            e.affectsConfiguration('gitslate.diff.maxFileSizeKB'))
+        ) {
+          void this.reloadCurrent();
+        }
       }),
     );
   }
@@ -80,6 +89,8 @@ export class CombinedDiffManager implements vscode.Disposable {
     const cfg = vscode.workspace.getConfiguration('gitslate');
     return {
       defaultLayout: cfg.get<DiffLayoutMode>('diff.defaultLayout', 'unified'),
+      defaultScope: cfg.get<DiffScopeMode>('diff.defaultScope', 'single'),
+      ignoreWhitespace: cfg.get<boolean>('diff.ignoreWhitespace', false),
       maxFileSizeKB: cfg.get<number>('diff.maxFileSizeKB', 512),
     };
   }
@@ -255,13 +266,15 @@ export class CombinedDiffManager implements vscode.Disposable {
     const ctrl = new AbortController();
     this.reloadAbort = ctrl;
 
-    const { defaultLayout, maxFileSizeKB } = this.getConfig();
+    const { defaultLayout, defaultScope, ignoreWhitespace, maxFileSizeKB } = this.getConfig();
     try {
       let payload: CombinedDiffPayload;
       if (this.ctx.mode === 'commit' && this.ctx.commitHash) {
         payload = await getCommitCombinedDiff(this.ctx.repoRoot, this.ctx.commitHash, {
           focusPath: this.ctx.focusPath,
           defaultLayout,
+          defaultScope,
+          ignoreWhitespace,
           maxFileSizeKB,
           signal: ctrl.signal,
         });
@@ -273,6 +286,8 @@ export class CombinedDiffManager implements vscode.Disposable {
           {
             focusPath: this.ctx.focusPath,
             defaultLayout,
+            defaultScope,
+            ignoreWhitespace,
             maxFileSizeKB,
             signal: ctrl.signal,
           },
@@ -282,6 +297,8 @@ export class CombinedDiffManager implements vscode.Disposable {
           stagedOnly: this.ctx.mode === 'staged',
           focusPath: this.ctx.focusPath,
           defaultLayout,
+          defaultScope,
+          ignoreWhitespace,
           maxFileSizeKB,
           signal: ctrl.signal,
         });
