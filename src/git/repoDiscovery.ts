@@ -1,5 +1,6 @@
 import * as path from 'node:path';
 import * as fs from 'node:fs/promises';
+import { normalizePathKey } from './pathUtils.js';
 import { runGit } from './runner.js';
 
 export interface DiscoveredRepo {
@@ -43,7 +44,7 @@ export async function discoverReposInFolders(folderPaths: string[]): Promise<Dis
       inspectGitRepo(folder),
       fs.readdir(folder, { withFileTypes: true }).catch(() => []),
     ]);
-    if (direct) seen.set(direct.root, direct);
+    if (direct) seen.set(normalizePathKey(direct.root), direct);
 
     // Bound filesystem probes and Git processes even for wide workspace roots.
     const children = entries.filter(
@@ -60,7 +61,7 @@ export async function discoverReposInFolders(folderPaths: string[]): Promise<Dis
             continue;
           }
           const subRepo = await inspectGitRepo(subPath);
-          if (subRepo) seen.set(subRepo.root, subRepo);
+          if (subRepo) seen.set(normalizePathKey(subRepo.root), subRepo);
         }
       }),
     );

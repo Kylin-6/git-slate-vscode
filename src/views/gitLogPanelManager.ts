@@ -23,6 +23,7 @@ import {
   stashPop,
 } from '../git/operations.js';
 import type { RepoStore } from '../state/store.js';
+import { pathsEqual } from '../git/pathUtils.js';
 import type { CombinedDiffManager } from './combinedDiffManager.js';
 import { buildWebviewHtml } from './webviewHtml.js';
 
@@ -84,7 +85,8 @@ export class GitLogPanelManager implements vscode.Disposable {
         }
       }),
       this.store.onDidHeadChange((repoRoot) => {
-        if (this.panel && this.getActiveRepo()?.root === repoRoot) {
+        const activeRoot = this.getActiveRepo()?.root;
+        if (this.panel && activeRoot && pathsEqual(activeRoot, repoRoot)) {
           void this.reloadAll(false);
         }
       }),

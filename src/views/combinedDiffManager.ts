@@ -17,6 +17,7 @@ import {
 import { discardPaths, stagePaths, unstagePaths } from '../git/operations.js';
 import { resolveActiveSyntaxThemeVars } from '../features/themeTokens.js';
 import type { RepoStore } from '../state/store.js';
+import { pathsEqual } from '../git/pathUtils.js';
 import { buildWebviewHtml } from './webviewHtml.js';
 
 interface ActiveDiffContext {
@@ -46,7 +47,7 @@ export class CombinedDiffManager implements vscode.Disposable {
           this.panel &&
           this.ctx &&
           (this.ctx.mode === 'working' || this.ctx.mode === 'staged') &&
-          this.ctx.repoRoot === snapshot.repoRoot
+          pathsEqual(this.ctx.repoRoot, snapshot.repoRoot)
         ) {
           void this.reloadCurrent();
         }
@@ -89,7 +90,7 @@ export class CombinedDiffManager implements vscode.Disposable {
   ): Promise<void> {
     const mode = options.stagedOnly ? 'staged' : 'working';
     const previous = this.ctx;
-    const sameContext = previous?.repoRoot === repoRoot && previous.mode === mode;
+    const sameContext = Boolean(previous && pathsEqual(previous.repoRoot, repoRoot)) && previous?.mode === mode;
     const alreadyVisible = this.panel?.visible;
     const panel = this.ensurePanel(mode === 'staged' ? '合并差异 (已暂存)' : '合并差异');
     panel.reveal(vscode.ViewColumn.Active);
@@ -118,7 +119,7 @@ export class CombinedDiffManager implements vscode.Disposable {
       this.panel &&
       this.ctx &&
       this.ctx.mode === 'commit' &&
-      this.ctx.repoRoot === repoRoot &&
+      pathsEqual(this.ctx.repoRoot, repoRoot) &&
       this.ctx.commitHash === commitHash &&
       (this.ctx.lastPayload || this.reloadAbort);
 
@@ -148,7 +149,7 @@ export class CombinedDiffManager implements vscode.Disposable {
       this.panel &&
       this.ctx &&
       this.ctx.mode === 'range' &&
-      this.ctx.repoRoot === repoRoot &&
+      pathsEqual(this.ctx.repoRoot, repoRoot) &&
       this.ctx.commitHash === fromHash &&
       this.ctx.compareToHash === toHash &&
       Boolean(toHash) &&
@@ -471,7 +472,7 @@ export class CombinedDiffManager implements vscode.Disposable {
       // A new snapshot triggers the listener. Retry here only if the status read failed.
       const before = this.store.getSnapshot(repo.id);
       const after = await this.store.refreshRepo(repo.id);
-      if (after !== before || this.ctx?.repoRoot !== repoRoot) return;
+      if (after !== before || !this.ctx || !pathsEqual(this.ctx.repoRoot, repoRoot)) return;
     }
     await this.reloadCurrent();
   }

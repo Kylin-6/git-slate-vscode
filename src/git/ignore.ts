@@ -1,4 +1,4 @@
-import * as path from 'node:path';
+import { relativePosixPathInside } from './pathUtils.js';
 import { runGit } from './runner.js';
 
 const MAX_CHECK_IGNORE_BATCH = 200;
@@ -7,13 +7,13 @@ const MAX_CHECK_IGNORE_BATCH = 200;
  * Converts an absolute filesystem path to a repo-relative POSIX path suitable
  * for git pathspecs, returning null for paths outside the repo or inside `.git`.
  */
-export function toRepoRelativePosixPath(repoRoot: string, filePath: string): string | null {
-  const rel = path.relative(path.resolve(repoRoot), path.resolve(filePath));
-  if (!rel || rel === '.' || rel === '..' || rel.startsWith(`..${path.sep}`)) {
-    return null;
-  }
-  const posix = rel.split(path.sep).join('/');
-  if (posix === '.git' || posix.startsWith('.git/')) {
+export function toRepoRelativePosixPath(
+  repoRoot: string,
+  filePath: string,
+  platform: NodeJS.Platform = process.platform,
+): string | null {
+  const posix = relativePosixPathInside(repoRoot, filePath, platform);
+  if (!posix || posix === '.git' || posix.startsWith('.git/')) {
     return null;
   }
   return posix;

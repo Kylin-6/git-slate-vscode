@@ -1,6 +1,6 @@
-import * as path from 'node:path';
 import * as vscode from 'vscode';
 import type { CommitMode } from './shared/protocol.js';
+import { relativePosixPathInside } from './git/pathUtils.js';
 import { RepoStore } from './state/store.js';
 import { ChangelistStateManager } from './state/changelist.js';
 import { ActivityBadgeController } from './features/activityBadge.js';
@@ -182,7 +182,11 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         void vscode.window.showInformationMessage('GitSlate: 该文件不在 Git 仓库内');
         return;
       }
-      const relPath = path.relative(repo.root, targetPath).split(path.sep).join('/');
+      const relPath = relativePosixPathInside(repo.root, targetPath);
+      if (!relPath) {
+        void vscode.window.showInformationMessage('GitSlate: 该文件不在 Git 仓库内');
+        return;
+      }
       await gitLogManager.open({ repoRoot: repo.root, pathFilter: relPath });
     }),
 

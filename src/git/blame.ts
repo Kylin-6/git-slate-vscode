@@ -1,4 +1,5 @@
-import * as path from 'node:path';
+import * as fs from 'node:fs';
+import { isPathInside, normalizePathKey, relativePosixPathInside } from './pathUtils.js';
 import { runGit } from './runner.js';
 
 export interface BlameLineInfo {
@@ -89,28 +90,27 @@ export class BlameCache {
   private readonly inflight = new Map<string, Promise<Map<number, BlameLineInfo>>>();
 
   getCachedLine(filePath: string, lineOneBased: number): BlameLineInfo | undefined {
-    return this.cache.get(path.resolve(filePath))?.get(lineOneBased);
+    return this.cache.get(normalizePathKey(filePath))?.get(lineOneBased);
   }
 
   hasFile(filePath: string): boolean {
-    return this.cache.has(path.resolve(filePath));
+    return this.cache.has(normalizePathKey(filePath));
   }
 
   invalidateFile(filePath: string): void {
-    const key = path.resolve(filePath);
+    const key = normalizePathKey(filePath);
     this.cache.delete(key);
     this.inflight.delete(key);
   }
 
   invalidateRepo(repoRoot: string): void {
-    const prefix = path.resolve(repoRoot) + path.sep;
     for (const key of Array.from(this.cache.keys())) {
-      if (key.startsWith(prefix)) {
+      if (isPathInside(repoRoot, key)) {
         this.cache.delete(key);
       }
     }
     for (const key of Array.from(this.inflight.keys())) {
-      if (key.startsWith(prefix)) {
+      if (isPathInside(repoRoot, key)) {
         this.inflight.delete(key);
       }
     }
@@ -126,18 +126,29 @@ export class BlameCache {
     filePath: string,
     contents?: string,
   ): Promise<Map<number, BlameLineInfo>> {
-    const absPath = path.resolve(filePath);
-    const cached = this.cache.get(absPath);
+    const key = normalizePathKey(filePath);
+    const cached = this.cache.get(key);
     if (cached) {
       return cached;
     }
 
-    const existingPromise = this.inflight.get(absPath);
+    const existingPromise = this.inflight.get(key);
     if (existingPromise) {
       return existingPromise;
     }
 
-    const relPath = path.relative(repoRoot, absPath).split(path.sep).join('/');
+    let relPath = relativePosixPathInside(repoRoot, filePath);
+    if (!relPath) {
+      try {
+        relPath = relativePosixPathInside(repoRoot, fs.realpathSync(filePath));
+      } catch {
+        relPath = null;
+      }
+    }
+    if (!relPath) {
+      return new Map<number, BlameLineInfo>();
+    }
+
     const promise = (async () => {
       try {
         const args =
@@ -152,18 +163,18 @@ export class BlameCache {
         });
         if (res.exitCode !== 0) {
           const empty = new Map<number, BlameLineInfo>();
-          this.cache.set(absPath, empty);
+          this.cache.set(key, empty);
           return empty;
         }
         const parsed = parseBlamePorcelain(res.stdout);
-        this.cache.set(absPath, parsed);
+        this.cache.set(key, parsed);
         return parsed;
       } finally {
-        this.inflight.delete(absPath);
+        this.inflight.delete(key);
       }
     })();
 
-    this.inflight.set(absPath, promise);
+    this.inflight.set(key, promise);
     return promise;
   }
 }

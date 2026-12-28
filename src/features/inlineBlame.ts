@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import { BlameCache, type BlameLineInfo } from '../git/blame.js';
+import { pathsEqual } from '../git/pathUtils.js';
 import { formatBlameChineseDate, formatRelativeChineseTime } from '../git/timeFormat.js';
 import type { RepoStore } from '../state/store.js';
 
@@ -38,10 +39,13 @@ export class InlineBlameController implements vscode.Disposable {
         if (doc.uri.scheme === 'file') {
           this.cache.invalidateFile(doc.uri.fsPath);
           const editor = vscode.window.activeTextEditor;
-          if (editor && editor.document.uri.fsPath === doc.uri.fsPath) {
+          if (editor && pathsEqual(editor.document.uri.fsPath, doc.uri.fsPath)) {
             this.updateEditor(editor);
           }
         }
+      }),
+      this.store.onDidChangeRepos(() => {
+        this.refreshActive();
       }),
       this.store.onDidHeadChange((repoRoot) => {
         this.cache.invalidateRepo(repoRoot);

@@ -9,6 +9,7 @@ import type {
 import type { RepoStore } from '../state/store.js';
 import type { ChangelistStateManager } from '../state/changelist.js';
 import type { CombinedDiffManager } from './combinedDiffManager.js';
+import { pathsEqual } from '../git/pathUtils.js';
 import {
   addToGitignore,
   checkoutBranch,
@@ -80,7 +81,7 @@ export class CommitViewProvider implements vscode.WebviewViewProvider, vscode.Di
       this.store.onDidHeadChange((repoRoot) => {
         const activeId = this.getActiveRepoId();
         const activeRepo = activeId ? this.store.getRepo(activeId) : undefined;
-        if (activeRepo?.root === repoRoot) {
+        if (activeRepo && pathsEqual(activeRepo.root, repoRoot)) {
           void this.syncTimeline(true);
         }
       }),

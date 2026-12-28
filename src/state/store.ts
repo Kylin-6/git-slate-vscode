@@ -4,6 +4,7 @@ import * as vscode from 'vscode';
 import type { RepoStatusSnapshot, RepoSummary } from '../shared/protocol.js';
 import { discoverReposInFolders, type DiscoveredRepo } from '../git/repoDiscovery.js';
 import { hasNonIgnoredPaths, toRepoRelativePosixPath } from '../git/ignore.js';
+import { isPathInside, normalizePathKey } from '../git/pathUtils.js';
 import { getRepoStatus } from '../git/status.js';
 import { listBranches } from '../git/branch.js';
 import { listWorktrees } from '../git/worktree.js';
@@ -99,10 +100,13 @@ export class RepoStore implements vscode.Disposable {
 
   private matchRepoByPrefix(absPath: string): DiscoveredRepo | undefined {
     let best: DiscoveredRepo | undefined;
+    let bestKeyLen = -1;
     for (const repo of this.repos.values()) {
-      if (absPath === repo.root || absPath.startsWith(repo.root + path.sep)) {
-        if (!best || repo.root.length > best.root.length) {
+      if (isPathInside(repo.root, absPath)) {
+        const keyLen = normalizePathKey(repo.root).length;
+        if (!best || keyLen > bestKeyLen) {
           best = repo;
+          bestKeyLen = keyLen;
         }
       }
     }
@@ -110,7 +114,7 @@ export class RepoStore implements vscode.Disposable {
   }
 
   findRepoForPath(filePath: string): DiscoveredRepo | undefined {
-    const direct = this.matchRepoByPrefix(path.resolve(filePath));
+    const direct = this.matchRepoByPrefix(filePath);
     if (direct) {
       return direct;
     }

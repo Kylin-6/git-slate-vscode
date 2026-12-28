@@ -1,6 +1,7 @@
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import type { WorktreeInfo } from '../shared/protocol.js';
+import { pathsEqual } from './pathUtils.js';
 import { runGit } from './runner.js';
 
 export interface RawWorktreeEntry {
@@ -87,7 +88,7 @@ export async function listWorktrees(
   const wtRes = await runGit(['worktree', 'list', '--porcelain'], { cwd: repoRoot, signal });
   const rawEntries = parseWorktreeListPorcelain(wtRes.stdout);
   const needsMerged = rawEntries.some(
-    (entry, index) => index > 0 && entry.path !== normalizedRoot && entry.branch,
+    (entry, index) => index > 0 && !pathsEqual(entry.path, normalizedRoot) && entry.branch,
   );
   const mergedRes = needsMerged
     ? await runGit(['branch', '--merged'], { cwd: repoRoot, signal, allowNonZeroExit: true })
@@ -103,7 +104,7 @@ export async function listWorktrees(
   const results = await Promise.all(
     rawEntries.map(async (entry, index): Promise<WorktreeInfo> => {
       const isMain = index === 0;
-      const isCurrent = entry.path === normalizedRoot;
+      const isCurrent = pathsEqual(entry.path, normalizedRoot);
       const changeCount =
         isCurrent && currentChangeCount !== undefined
           ? currentChangeCount
