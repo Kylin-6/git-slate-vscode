@@ -1,3 +1,4 @@
+import * as fs from 'node:fs';
 import * as path from 'node:path';
 
 /**
@@ -73,4 +74,17 @@ export function relativePosixPathInside(
     return null;
   }
   return rel.split(pathApi.sep).join('/');
+}
+
+/**
+ * Resolves symlinks and OS-canonical path casing (e.g. macOS APFS casing via
+ * Darwin `F_GETPATH` and Windows drive/NTFS casing) when available on disk.
+ */
+export function tryNativeRealpath(filePath: string): string | null {
+  try {
+    const fn = fs.realpathSync.native ?? fs.realpathSync;
+    return fn(filePath);
+  } catch {
+    return null;
+  }
 }

@@ -1,5 +1,9 @@
-import * as fs from 'node:fs';
-import { isPathInside, normalizePathKey, relativePosixPathInside } from './pathUtils.js';
+import {
+  isPathInside,
+  normalizePathKey,
+  relativePosixPathInside,
+  tryNativeRealpath,
+} from './pathUtils.js';
 import { runGit } from './runner.js';
 
 export interface BlameLineInfo {
@@ -104,13 +108,20 @@ export class BlameCache {
   }
 
   invalidateRepo(repoRoot: string): void {
-    for (const key of Array.from(this.cache.keys())) {
+    const matchesRepo = (key: string) => {
       if (isPathInside(repoRoot, key)) {
+        return true;
+      }
+      const real = tryNativeRealpath(key);
+      return Boolean(real && isPathInside(repoRoot, real));
+    };
+    for (const key of Array.from(this.cache.keys())) {
+      if (matchesRepo(key)) {
         this.cache.delete(key);
       }
     }
     for (const key of Array.from(this.inflight.keys())) {
-      if (isPathInside(repoRoot, key)) {
+      if (matchesRepo(key)) {
         this.inflight.delete(key);
       }
     }
@@ -139,11 +150,8 @@ export class BlameCache {
 
     let relPath = relativePosixPathInside(repoRoot, filePath);
     if (!relPath) {
-      try {
-        relPath = relativePosixPathInside(repoRoot, fs.realpathSync(filePath));
-      } catch {
-        relPath = null;
-      }
+      const real = tryNativeRealpath(filePath);
+      relPath = real ? relativePosixPathInside(repoRoot, real) : null;
     }
     if (!relPath) {
       return new Map<number, BlameLineInfo>();

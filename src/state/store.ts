@@ -4,7 +4,7 @@ import * as vscode from 'vscode';
 import type { RepoStatusSnapshot, RepoSummary } from '../shared/protocol.js';
 import { discoverReposInFolders, type DiscoveredRepo } from '../git/repoDiscovery.js';
 import { hasNonIgnoredPaths, toRepoRelativePosixPath } from '../git/ignore.js';
-import { isPathInside, normalizePathKey } from '../git/pathUtils.js';
+import { isPathInside, normalizePathKey, tryNativeRealpath } from '../git/pathUtils.js';
 import { getRepoStatus } from '../git/status.js';
 import { listBranches } from '../git/branch.js';
 import { listWorktrees } from '../git/worktree.js';
@@ -118,11 +118,8 @@ export class RepoStore implements vscode.Disposable {
     if (direct) {
       return direct;
     }
-    try {
-      return this.matchRepoByPrefix(fs.realpathSync(filePath));
-    } catch {
-      return undefined;
-    }
+    const real = tryNativeRealpath(filePath);
+    return real ? this.matchRepoByPrefix(real) : undefined;
   }
 
   async discover(): Promise<void> {
