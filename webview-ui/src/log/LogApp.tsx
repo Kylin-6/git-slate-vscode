@@ -10,6 +10,7 @@ import type {
   RangeCompareDetail,
 } from '../../../src/shared/protocol';
 import { getVsCodeApi } from '../common/vscodeApi';
+import { applyBranchColorTheme } from '../common/branchTheme';
 import { DropdownSelect, type DropdownOption } from '../common/DropdownSelect';
 import { BranchSidebar } from './BranchSidebar';
 import { CommitDetailPane, mergeRefBadges } from './CommitDetailPane';
@@ -151,6 +152,10 @@ export function LogApp() {
       window.removeEventListener('mouseup', onUp);
     };
   }, [dragging]);
+
+  useEffect(() => {
+    applyBranchColorTheme(state?.branchColorTheme);
+  }, [state?.branchColorTheme]);
 
   // Dismiss context menu
   useEffect(() => {

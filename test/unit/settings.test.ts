@@ -5,6 +5,10 @@ import type {
   SettingsWebviewMessage,
 } from '../../src/shared/protocol.js';
 import {
+  BRANCH_COLOR_THEMES,
+  getBranchColorTheme,
+} from '../../src/shared/branchThemes.js';
+import {
   DEFAULT_SETTINGS,
   sanitizeSettingValue,
   settingValuesEqual,
@@ -116,6 +120,12 @@ describe('settings schema & sanitization', () => {
   it('sanitizes enums, clamps numeric ranges, and deduplicates string lists', () => {
     expect(sanitizeSettingValue('commitMode', 'invalid')).toBe('changelist');
     expect(sanitizeSettingValue('sidebar.activityBadge', 'active')).toBe('active');
+    expect(sanitizeSettingValue('graph.colorTheme', 'tokyo')).toBe('tokyo');
+    expect(sanitizeSettingValue('graph.colorTheme', 'unknown-theme')).toBe('adaptive');
+    expect(BRANCH_COLOR_THEMES).toHaveLength(8);
+    expect(getBranchColorTheme('cyberpunk').colors).toHaveLength(8);
+    expect(getBranchColorTheme('adaptive').colors).toBeNull();
+    expect(getBranchColorTheme('missing').id).toBe('adaptive');
     expect(sanitizeSettingValue('inlineBlame.maxSummaryLength', 999)).toBe(160);
     expect(sanitizeSettingValue('inlineBlame.maxSummaryLength', 5)).toBe(20);
     expect(sanitizeSettingValue('diff.maxFileSizeKB', 8192)).toBe(4096);

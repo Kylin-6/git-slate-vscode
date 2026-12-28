@@ -96,6 +96,9 @@ export class CommitViewProvider implements vscode.WebviewViewProvider, vscode.Di
           void this.syncTimeline(true);
           dirty = true;
         }
+        if (e.affectsConfiguration('gitslate.graph.colorTheme')) {
+          dirty = true;
+        }
         if (dirty) {
           this.pushState();
         }
@@ -222,6 +225,10 @@ export class CommitViewProvider implements vscode.WebviewViewProvider, vscode.Di
       busy: this.busy,
       busyMessage: this.busyMessage,
       timeline: this.timeline.getState(),
+      branchColorTheme: sanitizeSettingValue(
+        'graph.colorTheme',
+        vscode.workspace.getConfiguration('gitslate').get('graph.colorTheme'),
+      ),
     };
   }
 

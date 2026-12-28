@@ -7,6 +7,7 @@ import type {
   GitBranchItem,
 } from '../../../src/shared/protocol';
 import { getVsCodeApi } from '../common/vscodeApi';
+import { applyBranchColorTheme } from '../common/branchTheme';
 import { FileIcon } from '../common/fileIcons';
 import { buildBranchTree, type BranchTreeNode } from '../common/branchTree';
 import { DropdownSelect } from '../common/DropdownSelect';
@@ -197,6 +198,10 @@ export function CommitApp() {
     vscode.postMessage({ type: 'ready' });
     return () => window.removeEventListener('message', onMsg);
   }, []);
+
+  useEffect(() => {
+    applyBranchColorTheme(state?.branchColorTheme);
+  }, [state?.branchColorTheme]);
 
   useEffect(() => {
     if (!menu) return;

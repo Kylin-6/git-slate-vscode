@@ -4,6 +4,10 @@ import type {
   SettingsWebviewMessage,
 } from '../../../src/shared/protocol';
 import {
+  BRANCH_COLOR_THEMES,
+  type BranchColorThemeId,
+} from '../../../src/shared/branchThemes';
+import {
   DEFAULT_SETTINGS,
   type GitSlateSettings,
   type SettingKey,
@@ -27,7 +31,7 @@ const CATEGORIES: readonly CategoryMeta[] = [
   {
     id: 'sidebar',
     title: '提交与侧边栏',
-    subtitle: '提交工作流、文件树展示、活动栏角标与时间线默认范围',
+    subtitle: '提交工作流、文件树展示、活动栏角标、时间线范围与分支图配色主题',
     icon: 'codicon-source-control',
   },
   {
@@ -68,7 +72,8 @@ type SettingControlMeta =
       presets?: ReadonlyArray<{ value: number; label: string }>;
     }
   | { kind: 'gitPath'; placeholder: string }
-  | { kind: 'stringList'; placeholder: string };
+  | { kind: 'stringList'; placeholder: string }
+  | { kind: 'branchTheme' };
 
 interface SettingDefinition {
   key: SettingKey;
@@ -137,6 +142,17 @@ const SETTING_DEFINITIONS: readonly SettingDefinition[] = [
         { value: 'current', label: '仅当前分支' },
         { value: 'all', label: '全部分支' },
       ],
+    },
+  },
+  {
+    key: 'graph.colorTheme',
+    category: 'sidebar',
+    title: '分支图颜色主题',
+    description: '自定义时间线与三栏 Git 日志中的分支轨道、提交节点与分支徽章配色方案，切换后所有视图立即生效。',
+    keywords:
+      'theme color branch dag graph palette tokyo catppuccin nord gruvbox cyberpunk sakura 颜色 主题 分支 配色',
+    control: {
+      kind: 'branchTheme',
     },
   },
 
@@ -560,6 +576,88 @@ function StringListControl({
   );
 }
 
+function BranchThemeControl({
+  value,
+  onChange,
+}: {
+  value: BranchColorThemeId;
+  onChange: (next: BranchColorThemeId) => void;
+}) {
+  return (
+    <div class="wg-set-theme-grid" role="radiogroup" aria-label="分支图颜色主题">
+      {BRANCH_COLOR_THEMES.map((theme) => {
+        const selected = value === theme.id;
+        const [c0, c1, c2, c3] = theme.previewColors;
+        return (
+          <button
+            key={theme.id}
+            type="button"
+            role="radio"
+            aria-checked={selected}
+            class={`wg-set-theme-card${selected ? ' active' : ''}`}
+            onClick={() => onChange(theme.id)}
+          >
+            <div class="wg-set-theme-top">
+              <div class="wg-set-theme-preview" aria-hidden="true">
+                <svg width="46" height="36" viewBox="0 0 46 36" fill="none">
+                  {/* Main lane */}
+                  <path d="M10 4V32" stroke={c0} stroke-width="2" stroke-linecap="round" />
+                  {/* Feature branch curving out & merging */}
+                  <path
+                    d="M10 26C10 20 22 20 22 14V8"
+                    stroke={c1}
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                  />
+                  {/* Second side lane */}
+                  <path
+                    d="M22 20C22 16 34 16 34 11V6"
+                    stroke={c2}
+                    stroke-width="1.6"
+                    stroke-linecap="round"
+                    opacity="0.92"
+                  />
+                  {/* Tag/accent branch */}
+                  <path
+                    d="M10 15C14 15 16 11 22 11"
+                    stroke={c3}
+                    stroke-width="1.5"
+                    stroke-linecap="round"
+                    opacity="0.85"
+                  />
+                  {/* Nodes */}
+                  <circle cx="10" cy="8" r="3.4" fill="var(--wg-bg-editor)" stroke={c0} stroke-width="1.8" />
+                  <circle cx="10" cy="18" r="2.6" fill={c0} />
+                  <circle cx="10" cy="28" r="2.6" fill={c0} />
+                  <circle cx="22" cy="10" r="2.6" fill={c1} />
+                  <circle cx="34" cy="8" r="2.4" fill={c2} />
+                </svg>
+              </div>
+              <div class="wg-set-theme-meta">
+                <div class="wg-set-theme-name-row">
+                  <span class="wg-set-theme-name">{theme.name}</span>
+                  <span class="wg-set-theme-en">{theme.enName}</span>
+                  {selected && <i class="codicon codicon-check wg-set-theme-check" />}
+                </div>
+                <div class="wg-set-theme-desc">{theme.description}</div>
+              </div>
+            </div>
+            <div class="wg-set-theme-swatches" aria-hidden="true">
+              {theme.previewColors.map((hex, idx) => (
+                <span
+                  key={idx}
+                  class="wg-set-swatch"
+                  style={{ backgroundColor: hex }}
+                />
+              ))}
+            </div>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 export function SettingsApp() {
   const [snapshot, setSnapshot] = useState<SettingsPanelSnapshot | null>(null);
   const [activeCategory, setActiveCategory] = useState<CategoryId>('all');
@@ -860,6 +958,7 @@ export function SettingsApp() {
                       const isWideControl =
                         def.control.kind === 'gitPath' ||
                         def.control.kind === 'stringList' ||
+                        def.control.kind === 'branchTheme' ||
                         (def.control.kind === 'number' && Boolean(def.control.presets));
 
                       return (
@@ -983,6 +1082,18 @@ export function SettingsApp() {
                               <StringListControl
                                 items={val as string[]}
                                 placeholder={def.control.placeholder}
+                                onChange={(next) =>
+                                  updateSetting(
+                                    def.key,
+                                    next as GitSlateSettings[typeof def.key],
+                                  )
+                                }
+                              />
+                            )}
+
+                            {def.control.kind === 'branchTheme' && (
+                              <BranchThemeControl
+                                value={val as BranchColorThemeId}
                                 onChange={(next) =>
                                   updateSetting(
                                     def.key,

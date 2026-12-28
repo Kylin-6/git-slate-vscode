@@ -1,4 +1,5 @@
 import type { CommitMode, DiffLayoutMode, FileViewMode } from './protocol.js';
+import { BRANCH_COLOR_THEME_IDS, type BranchColorThemeId } from './branchThemes.js';
 
 export type ActivityBadgeMode = 'all' | 'active' | 'off';
 export type TimelineDefaultScope = 'auto' | 'all' | 'current';
@@ -12,6 +13,7 @@ export interface GitSlateSettings {
   'sidebar.defaultViewMode': FileViewMode;
   'sidebar.activityBadge': ActivityBadgeMode;
   'timeline.defaultScope': TimelineDefaultScope;
+  'graph.colorTheme': BranchColorThemeId;
 
   'inlineBlame.enabled': boolean;
   'inlineBlame.dateFormat': BlameDateFormat;
@@ -40,6 +42,7 @@ export const DEFAULT_SETTINGS: GitSlateSettings = {
   'sidebar.defaultViewMode': 'flat',
   'sidebar.activityBadge': 'all',
   'timeline.defaultScope': 'auto',
+  'graph.colorTheme': 'adaptive',
 
   'inlineBlame.enabled': true,
   'inlineBlame.dateFormat': 'short',
@@ -111,6 +114,8 @@ export function sanitizeSettingValue<K extends SettingKey>(
       return pickEnum(raw, ['all', 'active', 'off'] as const, DEFAULT_SETTINGS['sidebar.activityBadge']) as GitSlateSettings[K];
     case 'timeline.defaultScope':
       return pickEnum(raw, ['auto', 'all', 'current'] as const, DEFAULT_SETTINGS['timeline.defaultScope']) as GitSlateSettings[K];
+    case 'graph.colorTheme':
+      return pickEnum(raw, BRANCH_COLOR_THEME_IDS, DEFAULT_SETTINGS['graph.colorTheme']) as GitSlateSettings[K];
     case 'inlineBlame.enabled':
       return (typeof raw === 'boolean' ? raw : DEFAULT_SETTINGS['inlineBlame.enabled']) as GitSlateSettings[K];
     case 'inlineBlame.dateFormat':

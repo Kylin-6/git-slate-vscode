@@ -1,3 +1,4 @@
+import type { BranchColorThemeId } from './branchThemes.js';
 import type {
   DiffScopeMode,
   GitSlateSettings,
@@ -99,6 +100,7 @@ export interface CommitSidebarState {
   busyMessage?: string;
   toast?: { type: 'info' | 'error'; text: string };
   timeline: TimelineSidebarState;
+  branchColorTheme?: BranchColorThemeId;
 }
 
 export type CommitWebviewMessage =
@@ -356,6 +358,7 @@ export interface GitLogPanelState {
   loading: boolean;
   loadingMore: boolean;
   highlightHash?: string;
+  branchColorTheme?: BranchColorThemeId;
 }
 
 export type ResetMode = 'soft' | 'mixed' | 'hard';

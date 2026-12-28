@@ -229,6 +229,31 @@
           "default": "auto",
           "description": "%cfg.timeline.defaultScope%"
         },
+        "gitslate.graph.colorTheme": {
+          "type": "string",
+          "enum": [
+            "adaptive",
+            "slate",
+            "tokyo",
+            "catppuccin",
+            "nord",
+            "gruvbox",
+            "cyberpunk",
+            "sakura"
+          ],
+          "enumDescriptions": [
+            "%cfg.graph.colorTheme.adaptive%",
+            "%cfg.graph.colorTheme.slate%",
+            "%cfg.graph.colorTheme.tokyo%",
+            "%cfg.graph.colorTheme.catppuccin%",
+            "%cfg.graph.colorTheme.nord%",
+            "%cfg.graph.colorTheme.gruvbox%",
+            "%cfg.graph.colorTheme.cyberpunk%",
+            "%cfg.graph.colorTheme.sakura%"
+          ],
+          "default": "adaptive",
+          "description": "%cfg.graph.colorTheme%"
+        },
         "gitslate.inlineBlame.enabled": {
           "type": "boolean",
           "default": true,

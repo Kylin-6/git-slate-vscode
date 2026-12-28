@@ -24,6 +24,7 @@ import {
 } from '../git/operations.js';
 import type { RepoStore } from '../state/store.js';
 import { pathsEqual } from '../git/pathUtils.js';
+import { sanitizeSettingValue } from '../shared/settings.js';
 import type { CombinedDiffManager } from './combinedDiffManager.js';
 import { buildWebviewHtml } from './webviewHtml.js';
 
@@ -88,6 +89,11 @@ export class GitLogPanelManager implements vscode.Disposable {
         const activeRoot = this.getActiveRepo()?.root;
         if (this.panel && activeRoot && pathsEqual(activeRoot, repoRoot)) {
           void this.reloadAll(false);
+        }
+      }),
+      vscode.workspace.onDidChangeConfiguration((e) => {
+        if (this.panel && e.affectsConfiguration('gitslate.graph.colorTheme')) {
+          this.pushState();
         }
       }),
     );
@@ -233,6 +239,10 @@ export class GitLogPanelManager implements vscode.Disposable {
       loading: this.loading,
       loadingMore: this.loadingMore,
       highlightHash: this.highlightHash,
+      branchColorTheme: sanitizeSettingValue(
+        'graph.colorTheme',
+        vscode.workspace.getConfiguration('gitslate').get('graph.colorTheme'),
+      ),
     };
   }
 
