@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.10.0] - 2026-12-31
+## [0.10.1] - 2026-12-31
 
 This Marketplace release also includes the sidebar history and inline blame improvements listed under 0.8.0.
 
