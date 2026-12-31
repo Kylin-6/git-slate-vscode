@@ -1,30 +1,33 @@
 import { describe, expect, it } from 'vitest';
-import { parseBlamePorcelain } from '../../src/git/blame.js';
+import { parseBlameIncremental } from '../../src/git/blame.js';
 import { formatBlameChineseDate, formatRelativeChineseTime } from '../../src/git/timeFormat.js';
+import { formatInlineBlameText } from '../../src/shared/blameFormat.js';
 
-describe('parseBlamePorcelain', () => {
+describe('parseBlameIncremental', () => {
   it('parses committed, cached repeated hashes, and uncommitted lines', () => {
     const hashA = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
     const zero = '0000000000000000000000000000000000000000';
     const raw = [
-      `${hashA} 1 1 2`,
+      `${hashA} 8 4 2`,
       'author Kylin',
       'author-mail <kylin@example.com>',
       'author-time 1764201600',
       'summary feat: init motor driver',
-      '\tint a = 1;',
-      `${hashA} 2 2`,
-      '\tint b = 2;',
+      'filename test.ts',
+      `${hashA} 1 1 2`,
+      'previous abc test.ts',
+      'filename test.ts',
       `${zero} 3 3 1`,
       'author Not Committed Yet',
       'author-mail <not.committed.yet>',
       'author-time 1764205200',
       'summary Version of file from working tree',
-      '\tint c = 3;',
+      'filename test.ts',
     ].join('\n');
 
-    const map = parseBlamePorcelain(raw);
-    expect(map.size).toBe(3);
+    const map = parseBlameIncremental(raw);
+    expect(map.size).toBe(5);
+    expect(map.get(1)).toBe(map.get(5));
     expect(map.get(1)).toMatchObject({
       shortHash: 'aaaaaaa',
       author: 'Kylin',
@@ -57,5 +60,63 @@ describe('timeFormat', () => {
 
     expect(formatBlameChineseDate(sameYearTs, now)).toBe('11月27日');
     expect(formatBlameChineseDate(prevYearTs, now)).toBe('2025年6月1日');
+  });
+});
+
+describe('formatInlineBlameText', () => {
+  const sample = {
+    shortHash: 'b50089b',
+    author: 'Xiao Yuda',
+    summary: 'feat(config): migrate config to yaml',
+    formattedDate: '12月23日',
+    isUncommitted: false,
+  };
+
+  it('formats all display presets and respects summary truncation', () => {
+    expect(
+      formatInlineBlameText(sample, { format: 'full', maxSummaryLength: 64, showUncommitted: true }),
+    ).toBe('Xiao Yuda, 12月23日 · feat(config): migrate config to yaml');
+
+    expect(
+      formatInlineBlameText(sample, {
+        format: 'hashFull',
+        maxSummaryLength: 64,
+        showUncommitted: true,
+      }),
+    ).toBe('b50089b · Xiao Yuda, 12月23日 · feat(config): migrate config to yaml');
+
+    expect(
+      formatInlineBlameText(sample, {
+        format: 'compact',
+        maxSummaryLength: 64,
+        showUncommitted: true,
+      }),
+    ).toBe('Xiao Yuda, 12月23日');
+
+    expect(
+      formatInlineBlameText(sample, {
+        format: 'authorOnly',
+        maxSummaryLength: 64,
+        showUncommitted: true,
+      }),
+    ).toBe('Xiao Yuda');
+
+    expect(
+      formatInlineBlameText(sample, {
+        format: 'summaryOnly',
+        maxSummaryLength: 16,
+        showUncommitted: true,
+      }),
+    ).toBe('12月23日 · feat(config): m…');
+  });
+
+  it('hides or displays uncommitted lines according to showUncommitted', () => {
+    const dirty = { ...sample, isUncommitted: true };
+    expect(
+      formatInlineBlameText(dirty, { format: 'full', maxSummaryLength: 64, showUncommitted: true }),
+    ).toBe('你 · 未提交的更改');
+    expect(
+      formatInlineBlameText(dirty, { format: 'full', maxSummaryLength: 64, showUncommitted: false }),
+    ).toBeNull();
   });
 });

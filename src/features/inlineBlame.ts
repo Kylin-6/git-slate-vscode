@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { BlameCache, type BlameLineInfo } from '../git/blame.js';
+import type { BlameCache, BlameLineInfo } from '../git/blame.js';
 import { pathsEqual } from '../git/pathUtils.js';
 import {
   formatBlameChineseDate,
@@ -7,49 +7,84 @@ import {
   formatDetailRelativeTime,
   formatRelativeChineseTime,
 } from '../git/timeFormat.js';
-import { sanitizeSettingValue, type BlameDateFormat } from '../shared/settings.js';
+import { formatInlineBlameText } from '../shared/blameFormat.js';
+import {
+  sanitizeSettingValue,
+  type BlameDateFormat,
+  type BlameDisplayFormat,
+  type BlameFontStyle,
+} from '../shared/settings.js';
 import type { RepoStore } from '../state/store.js';
 
 export class InlineBlameController implements vscode.Disposable {
-  private readonly cache = new BlameCache();
-  private readonly decorationType: vscode.TextEditorDecorationType;
+  private pending: Promise<Map<number, BlameLineInfo>> | undefined;
+  private lastSelection: { editor: vscode.TextEditor; line: number; version: number } | undefined;
+  private decorationType: vscode.TextEditorDecorationType;
   private readonly disposables: vscode.Disposable[] = [];
   private enabled: boolean;
+  private format: BlameDisplayFormat;
   private dateFormat: BlameDateFormat;
   private maxSummaryLength: number;
+  private showUncommitted: boolean;
+  private hideOnEmptyLines: boolean;
+  private fontStyle: BlameFontStyle;
+  private opacity: number;
+  private marginCh: number;
 
-  constructor(private readonly store: RepoStore) {
+  constructor(
+    private readonly store: RepoStore,
+    private readonly cache: BlameCache,
+  ) {
     const cfg = vscode.workspace.getConfiguration('gitslate');
-    this.enabled = cfg.get<boolean>('inlineBlame.enabled', true);
-    this.dateFormat = sanitizeSettingValue('inlineBlame.dateFormat', cfg.get('inlineBlame.dateFormat'));
+    this.enabled = sanitizeSettingValue('inlineBlame.enabled', cfg.get('inlineBlame.enabled'));
+    this.format = sanitizeSettingValue('inlineBlame.format', cfg.get('inlineBlame.format'));
+    this.dateFormat = sanitizeSettingValue(
+      'inlineBlame.dateFormat',
+      cfg.get('inlineBlame.dateFormat'),
+    );
     this.maxSummaryLength = sanitizeSettingValue(
       'inlineBlame.maxSummaryLength',
       cfg.get('inlineBlame.maxSummaryLength'),
     );
+    this.showUncommitted = sanitizeSettingValue(
+      'inlineBlame.showUncommitted',
+      cfg.get('inlineBlame.showUncommitted'),
+    );
+    this.hideOnEmptyLines = sanitizeSettingValue(
+      'inlineBlame.hideOnEmptyLines',
+      cfg.get('inlineBlame.hideOnEmptyLines'),
+    );
+    this.fontStyle = sanitizeSettingValue(
+      'inlineBlame.fontStyle',
+      cfg.get('inlineBlame.fontStyle'),
+    );
+    this.opacity = sanitizeSettingValue('inlineBlame.opacity', cfg.get('inlineBlame.opacity'));
+    this.marginCh = sanitizeSettingValue('inlineBlame.marginCh', cfg.get('inlineBlame.marginCh'));
 
-    this.decorationType = vscode.window.createTextEditorDecorationType({
-      after: {
-        margin: '0 0 0 2.5em',
-        color: new vscode.ThemeColor('editorCodeLens.foreground'),
-        fontStyle: 'normal',
-      },
-      rangeBehavior: vscode.DecorationRangeBehavior.ClosedOpen,
-    });
+    this.decorationType = this.createDecorationType();
 
     this.disposables.push(
       vscode.window.onDidChangeTextEditorSelection((e) => {
-        if (e.textEditor === vscode.window.activeTextEditor) {
-          this.updateEditor(e.textEditor);
+        const editor = e.textEditor;
+        if (!this.enabled || editor !== vscode.window.activeTextEditor) return;
+        const last = this.lastSelection;
+        if (
+          last?.editor === editor &&
+          last.line === editor.selection.active.line &&
+          last.version === editor.document.version
+        ) {
+          return;
         }
+        this.updateEditor(editor);
       }),
       vscode.window.onDidChangeActiveTextEditor((editor) => {
+        this.lastSelection = undefined;
         if (editor) {
           this.updateEditor(editor);
         }
       }),
       vscode.workspace.onDidSaveTextDocument((doc) => {
         if (doc.uri.scheme === 'file') {
-          this.cache.invalidateFile(doc.uri.fsPath);
           const editor = vscode.window.activeTextEditor;
           if (editor && pathsEqual(editor.document.uri.fsPath, doc.uri.fsPath)) {
             this.updateEditor(editor);
@@ -59,35 +94,88 @@ export class InlineBlameController implements vscode.Disposable {
       this.store.onDidChangeRepos(() => {
         this.refreshActive();
       }),
-      this.store.onDidHeadChange((repoRoot) => {
-        this.cache.invalidateRepo(repoRoot);
+      this.store.onDidHeadChange(() => {
         const editor = vscode.window.activeTextEditor;
         if (editor) {
           this.updateEditor(editor);
         }
       }),
       vscode.workspace.onDidChangeConfiguration((e) => {
-        if (
-          e.affectsConfiguration('gitslate.inlineBlame.enabled') ||
-          e.affectsConfiguration('gitslate.inlineBlame.dateFormat') ||
-          e.affectsConfiguration('gitslate.inlineBlame.maxSummaryLength')
-        ) {
-          const nextCfg = vscode.workspace.getConfiguration('gitslate');
-          this.enabled = nextCfg.get<boolean>('inlineBlame.enabled', true);
-          this.dateFormat = sanitizeSettingValue(
-            'inlineBlame.dateFormat',
-            nextCfg.get('inlineBlame.dateFormat'),
-          );
-          this.maxSummaryLength = sanitizeSettingValue(
-            'inlineBlame.maxSummaryLength',
-            nextCfg.get('inlineBlame.maxSummaryLength'),
-          );
-          this.refreshActive();
+        if (!e.affectsConfiguration('gitslate.inlineBlame')) {
+          return;
         }
+        const nextCfg = vscode.workspace.getConfiguration('gitslate');
+        this.enabled = sanitizeSettingValue(
+          'inlineBlame.enabled',
+          nextCfg.get('inlineBlame.enabled'),
+        );
+        this.format = sanitizeSettingValue(
+          'inlineBlame.format',
+          nextCfg.get('inlineBlame.format'),
+        );
+        this.dateFormat = sanitizeSettingValue(
+          'inlineBlame.dateFormat',
+          nextCfg.get('inlineBlame.dateFormat'),
+        );
+        this.maxSummaryLength = sanitizeSettingValue(
+          'inlineBlame.maxSummaryLength',
+          nextCfg.get('inlineBlame.maxSummaryLength'),
+        );
+        this.showUncommitted = sanitizeSettingValue(
+          'inlineBlame.showUncommitted',
+          nextCfg.get('inlineBlame.showUncommitted'),
+        );
+        this.hideOnEmptyLines = sanitizeSettingValue(
+          'inlineBlame.hideOnEmptyLines',
+          nextCfg.get('inlineBlame.hideOnEmptyLines'),
+        );
+        const nextFontStyle = sanitizeSettingValue(
+          'inlineBlame.fontStyle',
+          nextCfg.get('inlineBlame.fontStyle'),
+        );
+        const nextOpacity = sanitizeSettingValue(
+          'inlineBlame.opacity',
+          nextCfg.get('inlineBlame.opacity'),
+        );
+        const nextMarginCh = sanitizeSettingValue(
+          'inlineBlame.marginCh',
+          nextCfg.get('inlineBlame.marginCh'),
+        );
+
+        if (
+          nextFontStyle !== this.fontStyle ||
+          nextOpacity !== this.opacity ||
+          nextMarginCh !== this.marginCh
+        ) {
+          this.fontStyle = nextFontStyle;
+          this.opacity = nextOpacity;
+          this.marginCh = nextMarginCh;
+          this.recreateDecorationType();
+        }
+        this.refreshActive();
       }),
     );
 
     this.refreshActive();
+  }
+
+  private createDecorationType(): vscode.TextEditorDecorationType {
+    const opacityVal = Math.max(0.2, Math.min(1, this.opacity / 100));
+    return vscode.window.createTextEditorDecorationType({
+      after: {
+        margin: `0 0 0 ${this.marginCh}ch`,
+        color: new vscode.ThemeColor('editorCodeLens.foreground'),
+        fontStyle: this.fontStyle,
+        textDecoration: opacityVal < 1 ? `none; opacity: ${opacityVal.toFixed(2)};` : 'none',
+      },
+      rangeBehavior: vscode.DecorationRangeBehavior.ClosedOpen,
+    });
+  }
+
+  private recreateDecorationType(): void {
+    const old = this.decorationType;
+    this.decorationType = this.createDecorationType();
+    old.dispose();
   }
 
   toggle(): void {
@@ -111,6 +199,8 @@ export class InlineBlameController implements vscode.Disposable {
   }
 
   private updateEditor(editor: vscode.TextEditor): void {
+    const lineZeroBased = editor.selection.active.line;
+    this.lastSelection = { editor, line: lineZeroBased, version: editor.document.version };
     if (!this.enabled || editor.document.uri.scheme !== 'file') {
       editor.setDecorations(this.decorationType, []);
       return;
@@ -123,25 +213,32 @@ export class InlineBlameController implements vscode.Disposable {
       return;
     }
 
-    const lineZeroBased = editor.selection.active.line;
+    if (this.hideOnEmptyLines && editor.document.lineAt(lineZeroBased).text.trim().length === 0) {
+      editor.setDecorations(this.decorationType, []);
+      return;
+    }
+
     const lineOneBased = lineZeroBased + 1;
 
     // Fast path: 0ms O(1) cache lookup
-    if (this.cache.hasFile(filePath)) {
-      const info = this.cache.getCachedLine(filePath, lineOneBased);
-      this.applyDecoration(editor, lineZeroBased, repo.root, info);
+    const cached = this.cache.getCachedFile(filePath);
+    if (cached) {
+      this.applyDecoration(editor, lineZeroBased, repo.root, cached.get(lineOneBased));
       return;
     }
 
     // Async load file blame into cache, then render if still on this file
-    const contents = editor.document.isDirty ? editor.document.getText() : undefined;
-    void this.cache.loadFile(repo.root, filePath, contents).then(() => {
-      if (vscode.window.activeTextEditor !== editor) {
-        return;
+    const contents = editor.document.isDirty ? () => editor.document.getText() : undefined;
+    const load = this.cache.loadFile(repo.root, filePath, contents);
+    if (this.pending === load) return;
+    this.pending = load;
+    void load.then((map) => {
+      if (this.pending !== load) return;
+      this.pending = undefined;
+      const active = vscode.window.activeTextEditor;
+      if (active?.document === editor.document && this.cache.getCachedFile(filePath) === map) {
+        this.updateEditor(active);
       }
-      const currentLine = editor.selection.active.line;
-      const info = this.cache.getCachedLine(filePath, currentLine + 1);
-      this.applyDecoration(editor, currentLine, repo.root, info);
     });
   }
 
@@ -156,9 +253,6 @@ export class InlineBlameController implements vscode.Disposable {
       return;
     }
 
-    const lineText = editor.document.lineAt(lineZeroBased);
-    const range = new vscode.Range(lineZeroBased, lineText.range.end.character, lineZeroBased, lineText.range.end.character);
-
     const formattedDate =
       this.dateFormat === 'iso'
         ? formatBlameIsoDate(info.authorTime)
@@ -166,9 +260,33 @@ export class InlineBlameController implements vscode.Disposable {
           ? formatDetailRelativeTime(info.authorTime)
           : formatBlameChineseDate(info.authorTime);
 
-    const contentText = info.isUncommitted
-      ? '你 · 未提交的更改'
-      : `${info.author}, ${formattedDate} · ${truncate(info.summary, this.maxSummaryLength)}`;
+    const contentText = formatInlineBlameText(
+      {
+        shortHash: info.shortHash,
+        author: info.author,
+        summary: info.summary,
+        formattedDate,
+        isUncommitted: info.isUncommitted,
+      },
+      {
+        format: this.format,
+        maxSummaryLength: this.maxSummaryLength,
+        showUncommitted: this.showUncommitted,
+      },
+    );
+
+    if (!contentText) {
+      editor.setDecorations(this.decorationType, []);
+      return;
+    }
+
+    const lineText = editor.document.lineAt(lineZeroBased);
+    const range = new vscode.Range(
+      lineZeroBased,
+      lineText.range.end.character,
+      lineZeroBased,
+      lineText.range.end.character,
+    );
 
     const hoverMessage = this.buildHoverMarkdown(repoRoot, info);
 
@@ -193,7 +311,10 @@ export class InlineBlameController implements vscode.Disposable {
       const diffArgs = encodeURIComponent(JSON.stringify([{ repoRoot }]));
       md.appendMarkdown(`**未提交的更改**\n\n`);
       md.appendMarkdown(`此行在工作区中已修改，尚未提交。\n\n`);
-      md.appendMarkdown(`[查看合并差异](command:gitslate.openCombinedDiff?${diffArgs})`);
+      md.appendMarkdown(
+        `[查看合并差异](command:gitslate.openCombinedDiff?${diffArgs})  ·  ` +
+          `[在文件透视中查看](command:gitslate.inspectCurrentFile)`,
+      );
       return md;
     }
 
@@ -208,6 +329,7 @@ export class InlineBlameController implements vscode.Disposable {
     );
     md.appendMarkdown(
       `[查看此次提交差异](command:gitslate.openCommitDiff?${commitDiffArgs})  ·  ` +
+        `[在文件透视中查看](command:gitslate.inspectCurrentFile)  ·  ` +
         `[在 Git 日志中定位](command:gitslate.openGitLog?${logArgs})  ·  ` +
         `[复制提交号](command:gitslate.copyCommitHash?${copyArgs})`,
     );
@@ -216,15 +338,11 @@ export class InlineBlameController implements vscode.Disposable {
 
   dispose(): void {
     this.decorationType.dispose();
-    this.cache.clear();
+    this.pending = undefined;
     for (const d of this.disposables) {
       d.dispose();
     }
   }
-}
-
-function truncate(str: string, max: number): string {
-  return str.length > max ? `${str.slice(0, max - 1)}…` : str;
 }
 
 function escapeMd(text: string): string {

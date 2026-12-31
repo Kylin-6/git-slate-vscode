@@ -598,6 +598,64 @@
   align-items: center;
 }
 
+/* ===== Inline Blame Live Preview ===== */
+.wg-blame-preview-box {
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--wg-border);
+  background: color-mix(in srgb, var(--wg-fg) 2%, transparent);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.wg-blame-preview-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: var(--wg-font-xs);
+  color: var(--wg-fg-muted);
+}
+
+.wg-blame-preview-label {
+  font-weight: 600;
+  color: var(--wg-fg);
+}
+
+.wg-blame-preview-meta {
+  font-family: var(--vscode-editor-font-family, monospace);
+}
+
+.wg-blame-preview-editor {
+  display: flex;
+  align-items: center;
+  padding: 7px 10px;
+  border-radius: var(--wg-radius-md);
+  border: 1px solid var(--wg-border);
+  background: var(--wg-bg-editor);
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-x: auto;
+  white-space: nowrap;
+}
+
+.wg-blame-preview-ln {
+  color: var(--vscode-editorLineNumber-foreground, var(--wg-fg-muted));
+  margin-right: 14px;
+  user-select: none;
+  flex-shrink: 0;
+}
+
+.wg-blame-preview-code {
+  color: var(--vscode-editor-foreground, var(--wg-fg));
+  flex-shrink: 0;
+}
+
+.wg-blame-preview-annot {
+  color: var(--vscode-editorCodeLens-foreground, var(--wg-fg-muted));
+  transition: opacity 120ms ease, margin-left 120ms ease;
+}
+
 /* ===== Text / Path / List Controls ===== */
 .wg-set-path-wrap,
 .wg-set-list-wrap {

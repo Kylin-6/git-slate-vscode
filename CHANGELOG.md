@@ -5,6 +5,17 @@ All notable changes to **GitSlate** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.8.0] - 2026-12-31
+
+### Added
+- **Sidebar File Inspect (`透视`) Tab**: Added a top `变更 | 透视` tab strip inside the GitSlate sidebar (with `Tab` keyboard switching and Pin/Follow mode), featuring:
+  - **0ms Cursor-Line Commit Inspector**: Reuses the shared `BlameCache` for instant cursor-line commit details, `<` / `>` chronological commit stepping, expandable commit body, and co-changed files drawer.
+  - **Zero-Cost Code Ownership Bar**: Computes per-author line ownership percentages directly from cached blame data and renders a segmented color bar with top-contributor legend.
+  - **Free Bidirectional Evolution Chart (`演变脉冲`)**: Theme-adaptive SVG `+N` (green up) / `-M` (red down) bar timeline with `20 / 50 / all` range toggle, live hover readout, and `Ctrl+Click` two-version file comparison.
+  - **Line / Selection Evolution History (`git log -L`)**: Tracks the active cursor line or multi-line selection with expandable compact inline diffs.
+  - **High-Density File History & Time Machine**: Rename-aware (`--follow`) per-file `+N -M` history list with inline search, compare-with-working-tree, read-only syntax-highlighted historical snapshots (`gitslate-snapshot:`), and one-click file restore.
+- **Expanded Inline Blame Display Settings & Live Preview**: Added 6 new settings (`format`, `showUncommitted`, `hideOnEmptyLines`, `fontStyle`, `opacity`, `marginCh`) with a live editor-line preview in the GitSlate Settings panel.
+
 ## [0.7.0] - 2026-12-28
 
 ### Added

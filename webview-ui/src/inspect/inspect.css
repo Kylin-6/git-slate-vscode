@@ -1,0 +1,1048 @@
+/* ===== Sidebar Top Tab Strip (变更 | 透视) ===== */
+.wg-sidebar-tabs {
+  display: flex;
+  align-items: stretch;
+  height: 28px;
+  padding: 0 6px;
+  gap: 2px;
+  border-bottom: 1px solid var(--wg-border-subtle);
+  background: var(--wg-bg-sidebar);
+  flex-shrink: 0;
+}
+
+.wg-sidebar-tab {
+  position: relative;
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  font-size: var(--wg-font-md);
+  font-weight: 500;
+  color: var(--wg-fg-muted);
+  border-radius: var(--wg-radius-sm) var(--wg-radius-sm) 0 0;
+  transition: color 0.12s ease, background-color 0.12s ease;
+  min-width: 0;
+}
+
+.wg-sidebar-tab .codicon {
+  font-size: 13px;
+  flex-shrink: 0;
+}
+
+.wg-sidebar-tab:hover {
+  color: var(--wg-fg);
+  background: var(--wg-bg-hover);
+}
+
+.wg-sidebar-tab.active {
+  color: var(--wg-fg);
+  font-weight: 600;
+}
+
+.wg-sidebar-tab.active::after {
+  content: '';
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 0;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--wg-accent);
+}
+
+.wg-tab-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 4px;
+  border-radius: 8px;
+  font-size: 10px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  background: color-mix(in srgb, var(--wg-fg) 12%, transparent);
+  color: var(--wg-fg-muted);
+}
+
+.wg-sidebar-tab.active .wg-tab-count {
+  background: color-mix(in srgb, var(--wg-accent) 18%, transparent);
+  color: var(--wg-accent);
+}
+
+.wg-tab-pin-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--wg-accent);
+  flex-shrink: 0;
+}
+
+/* ===== Inspect Pane Container ===== */
+.wg-inspect-root {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.wg-inspect-empty {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 28px 18px;
+  text-align: center;
+  color: var(--wg-fg-muted);
+  gap: 8px;
+}
+
+.wg-inspect-empty-icon {
+  font-size: 28px !important;
+  opacity: 0.55;
+  color: var(--wg-accent);
+}
+
+.wg-inspect-empty-title {
+  font-size: var(--wg-font-lg);
+  font-weight: 600;
+  color: var(--wg-fg);
+}
+
+.wg-inspect-empty-desc {
+  font-size: var(--wg-font-sm);
+  line-height: 1.5;
+  max-width: 240px;
+}
+
+/* File Header + Ownership Bar */
+.wg-inspect-file-head {
+  padding: 6px 8px 7px;
+  border-bottom: 1px solid var(--wg-border-subtle);
+  background: color-mix(in srgb, var(--wg-fg) 2.5%, transparent);
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.wg-inspect-file-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.wg-inspect-file-meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+}
+
+.wg-inspect-file-name {
+  font-size: var(--wg-font-md);
+  font-weight: 600;
+  color: var(--wg-fg);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.wg-inspect-dirty-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--wg-amber);
+  flex-shrink: 0;
+}
+
+.wg-inspect-file-dir {
+  font-size: var(--wg-font-xs);
+  color: var(--wg-fg-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wg-inspect-file-actions {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  flex-shrink: 0;
+}
+
+/* Ownership segmented bar */
+.wg-ownership-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.wg-ownership-bar {
+  display: flex;
+  height: 5px;
+  border-radius: 3px;
+  overflow: hidden;
+  gap: 1px;
+  background: color-mix(in srgb, var(--wg-fg) 8%, transparent);
+}
+
+.wg-ownership-seg {
+  height: 100%;
+  min-width: 3px;
+  transition: width 0.2s ease;
+}
+
+.wg-ownership-seg.uncommitted {
+  background: repeating-linear-gradient(
+    -45deg,
+    color-mix(in srgb, var(--wg-amber) 70%, transparent),
+    color-mix(in srgb, var(--wg-amber) 70%, transparent) 2px,
+    color-mix(in srgb, var(--wg-amber) 25%, transparent) 2px,
+    color-mix(in srgb, var(--wg-amber) 25%, transparent) 4px
+  );
+}
+
+.wg-ownership-legend {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: var(--wg-font-xs);
+  color: var(--wg-fg-muted);
+  min-width: 0;
+}
+
+.wg-ownership-authors {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.wg-ownership-author {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.wg-ownership-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.wg-ownership-dot.uncommitted {
+  background: var(--wg-amber);
+}
+
+.wg-ownership-name {
+  max-width: 66px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--wg-fg);
+}
+
+.wg-ownership-pct {
+  font-variant-numeric: tabular-nums;
+  opacity: 0.85;
+}
+
+.wg-ownership-more {
+  flex-shrink: 0;
+  opacity: 0.8;
+}
+
+.wg-ownership-total {
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Main Scroll Body */
+.wg-inspect-scroll {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding-bottom: 10px;
+}
+
+/* 1. Current Line / Commit Inspector Card */
+.wg-inspect-card {
+  margin: 7px 8px;
+  border-radius: var(--wg-radius-lg);
+  border: 1px solid color-mix(in srgb, var(--wg-fg) 12%, transparent);
+  background: color-mix(in srgb, var(--wg-fg) 3%, transparent);
+  overflow: hidden;
+}
+
+.wg-inspect-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  height: 26px;
+  padding: 0 5px 0 8px;
+  border-bottom: 1px solid color-mix(in srgb, var(--wg-fg) 8%, transparent);
+  background: color-mix(in srgb, var(--wg-fg) 3.5%, transparent);
+}
+
+.wg-inspect-card-title {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: var(--wg-font-sm);
+  font-weight: 600;
+  color: var(--wg-fg);
+  min-width: 0;
+}
+
+.wg-inspect-card-title .codicon {
+  font-size: 12px;
+  color: var(--wg-accent);
+}
+
+.wg-inspect-line-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 16px;
+  padding: 0 5px;
+  border-radius: var(--wg-radius-sm);
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-size: 10px;
+  font-weight: 600;
+  background: color-mix(in srgb, var(--wg-accent) 15%, transparent);
+  color: var(--wg-accent);
+}
+
+.wg-inspect-reset-pill {
+  height: 17px;
+  padding: 0 6px;
+  border-radius: var(--wg-radius-sm);
+  font-size: 10px;
+  font-weight: 500;
+  background: color-mix(in srgb, var(--wg-accent) 16%, transparent);
+  color: var(--wg-accent);
+  transition: background-color 0.1s ease;
+}
+
+.wg-inspect-reset-pill:hover {
+  background: color-mix(in srgb, var(--wg-accent) 26%, transparent);
+}
+
+.wg-inspect-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+}
+
+.wg-inspect-card-body {
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.wg-inspect-uncommitted {
+  padding: 10px 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.wg-inspect-uncommitted-text {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--wg-font-sm);
+  color: var(--wg-fg-muted);
+  line-height: 1.4;
+}
+
+.wg-inspect-meta-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  font-size: var(--wg-font-sm);
+}
+
+.wg-inspect-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  font-size: 10px;
+  font-weight: 700;
+  color: #ffffff;
+  flex-shrink: 0;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+
+.wg-inspect-author {
+  font-weight: 600;
+  color: var(--wg-fg);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.wg-inspect-time {
+  color: var(--wg-fg-muted);
+  font-size: var(--wg-font-xs);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.wg-inspect-hash-chip {
+  margin-left: auto;
+  height: 17px;
+  padding: 0 5px;
+  border-radius: var(--wg-radius-sm);
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-size: 10.5px;
+  color: var(--wg-accent);
+  background: color-mix(in srgb, var(--wg-accent) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--wg-accent) 26%, transparent);
+  flex-shrink: 0;
+}
+
+.wg-inspect-hash-chip:hover {
+  background: color-mix(in srgb, var(--wg-accent) 22%, transparent);
+}
+
+.wg-inspect-subject {
+  font-size: var(--wg-font-md);
+  font-weight: 600;
+  color: var(--wg-fg);
+  line-height: 1.4;
+  word-break: break-word;
+  user-select: text;
+}
+
+.wg-inspect-delta-strip {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: var(--wg-font-xs);
+  min-width: 0;
+}
+
+.wg-inspect-status-pill {
+  font-weight: 700;
+  font-family: var(--vscode-editor-font-family, monospace);
+}
+
+.wg-inspect-delta-label {
+  color: var(--wg-fg-muted);
+}
+
+.wg-inspect-rename-tag {
+  margin-left: auto;
+  color: var(--wg-fg-muted);
+  font-size: 10px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wg-inspect-body-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.wg-inspect-body-text {
+  font-size: var(--wg-font-sm);
+  color: var(--wg-fg-muted);
+  white-space: pre-wrap;
+  word-break: break-word;
+  line-height: 1.45;
+  max-height: 3.1em;
+  overflow: hidden;
+  user-select: text;
+}
+
+.wg-inspect-body-text.expanded {
+  max-height: none;
+}
+
+.wg-inspect-link-btn {
+  align-self: flex-start;
+  font-size: var(--wg-font-xs);
+  color: var(--wg-accent);
+}
+
+.wg-inspect-link-btn:hover {
+  text-decoration: underline;
+}
+
+.wg-inspect-action-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  padding-top: 2px;
+}
+
+.wg-inspect-act-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  height: 22px;
+  padding: 0 4px;
+  border-radius: var(--wg-radius-sm);
+  border: 1px solid color-mix(in srgb, var(--wg-fg) 12%, transparent);
+  background: color-mix(in srgb, var(--wg-fg) 4.5%, transparent);
+  color: var(--wg-fg);
+  font-size: var(--wg-font-xs);
+  white-space: nowrap;
+  overflow: hidden;
+  transition: background-color 0.1s ease, border-color 0.1s ease, color 0.1s ease;
+}
+
+.wg-inspect-act-btn .codicon {
+  font-size: 11.5px;
+  flex-shrink: 0;
+}
+
+.wg-inspect-act-btn:hover {
+  background: var(--vscode-toolbar-hoverBackground);
+  border-color: color-mix(in srgb, var(--wg-accent) 42%, transparent);
+  color: var(--wg-accent);
+}
+
+/* Co-changed files drawer inside card */
+.wg-cofiles-box {
+  border-top: 1px solid color-mix(in srgb, var(--wg-fg) 8%, transparent);
+  margin: 2px -8px -8px;
+}
+
+.wg-cofiles-toggle {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 8px;
+  font-size: var(--wg-font-xs);
+  font-weight: 500;
+  color: var(--wg-fg-muted);
+  cursor: pointer;
+}
+
+.wg-cofiles-toggle:hover {
+  background: var(--wg-bg-hover);
+  color: var(--wg-fg);
+}
+
+.wg-cofiles-toggle .codicon {
+  font-size: 12px;
+}
+
+.wg-cofiles-meta {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.wg-cofiles-list {
+  max-height: 150px;
+  overflow-y: auto;
+  border-top: 1px solid color-mix(in srgb, var(--wg-fg) 6%, transparent);
+  padding: 2px 0;
+}
+
+.wg-cofile-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 8px;
+  font-size: var(--wg-font-sm);
+  cursor: pointer;
+}
+
+.wg-cofile-row:hover {
+  background: var(--wg-bg-hover);
+}
+
+.wg-cofile-row.current {
+  background: color-mix(in srgb, var(--wg-accent) 12%, transparent);
+}
+
+/* 2. Bidirectional +/- Evolution Chart */
+.wg-range-pills {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.wg-range-pill {
+  height: 16px;
+  min-width: 20px;
+  padding: 0 4px;
+  border-radius: var(--wg-radius-sm);
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--wg-fg-muted);
+  transition: background-color 0.1s ease, color 0.1s ease;
+}
+
+.wg-range-pill:hover {
+  background: var(--wg-bg-hover);
+  color: var(--wg-fg);
+}
+
+.wg-range-pill.active {
+  background: color-mix(in srgb, var(--wg-accent) 18%, transparent);
+  color: var(--wg-accent);
+  font-weight: 600;
+}
+
+.wg-chart-wrap {
+  padding: 6px 8px 7px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.wg-chart-canvas {
+  border-radius: var(--wg-radius-md);
+  border: 1px solid color-mix(in srgb, var(--wg-fg) 10%, transparent);
+  background: color-mix(in srgb, var(--wg-fg) 2.5%, transparent);
+  padding: 2px 2px;
+}
+
+.wg-chart-svg {
+  display: block;
+  width: 100%;
+  height: 76px;
+}
+
+.wg-chart-axis {
+  stroke: color-mix(in srgb, var(--wg-fg) 20%, transparent);
+  stroke-width: 1;
+  stroke-dasharray: 2 2;
+}
+
+.wg-chart-col {
+  cursor: pointer;
+}
+
+.wg-chart-slot {
+  fill: transparent;
+  transition: fill 0.08s ease;
+}
+
+.wg-chart-slot.hovered {
+  fill: color-mix(in srgb, var(--wg-fg) 8%, transparent);
+}
+
+.wg-chart-slot.selected {
+  fill: color-mix(in srgb, var(--wg-accent) 18%, transparent);
+}
+
+.wg-chart-slot.compared {
+  fill: color-mix(in srgb, var(--wg-amber) 20%, transparent);
+}
+
+.wg-chart-bar-add {
+  fill: var(--wg-mint);
+  opacity: 0.82;
+}
+
+.wg-chart-bar-add.bright {
+  opacity: 1;
+}
+
+.wg-chart-bar-del {
+  fill: var(--wg-danger);
+  opacity: 0.82;
+}
+
+.wg-chart-bar-del.bright {
+  opacity: 1;
+}
+
+.wg-chart-dot-neutral {
+  fill: var(--wg-amber);
+  opacity: 0.85;
+}
+
+.wg-chart-compare-marker {
+  fill: var(--wg-amber);
+}
+
+.wg-chart-axis-labels {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 10px;
+  color: var(--wg-fg-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.wg-chart-net {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 600;
+}
+
+.wg-chart-readout {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 18px;
+  font-size: var(--wg-font-xs);
+  min-width: 0;
+  color: var(--wg-fg-muted);
+}
+
+.wg-chart-readout-hash {
+  font-family: var(--vscode-editor-font-family, monospace);
+  color: var(--wg-accent);
+  flex-shrink: 0;
+}
+
+.wg-chart-readout-subj {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--wg-fg);
+}
+
+.wg-chart-readout-stat {
+  display: inline-flex;
+  gap: 4px;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.wg-chart-hint {
+  font-size: 10px;
+  color: var(--wg-fg-muted);
+  opacity: 0.82;
+}
+
+/* Two-Version Compare Banner */
+.wg-compare-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin: 4px 8px;
+  padding: 4px 7px;
+  border-radius: var(--wg-radius-md);
+  border: 1px solid color-mix(in srgb, var(--wg-amber) 42%, transparent);
+  background: color-mix(in srgb, var(--wg-amber) 12%, transparent);
+  font-size: var(--wg-font-xs);
+}
+
+.wg-compare-label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--wg-fg);
+  font-family: var(--vscode-editor-font-family, monospace);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wg-compare-label .codicon {
+  color: var(--wg-amber);
+  flex-shrink: 0;
+}
+
+.wg-compare-btns {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+}
+
+/* 3. Line / Selection History */
+.wg-line-hist-body {
+  padding: 2px 0 4px;
+}
+
+.wg-lh-item {
+  border-bottom: 1px solid color-mix(in srgb, var(--wg-fg) 6%, transparent);
+}
+
+.wg-lh-item:last-child {
+  border-bottom: none;
+}
+
+.wg-lh-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 6px 4px 8px;
+  cursor: pointer;
+}
+
+.wg-lh-row:hover {
+  background: var(--wg-bg-hover);
+}
+
+.wg-lh-row > .codicon {
+  font-size: 12px;
+  color: var(--wg-fg-muted);
+  flex-shrink: 0;
+}
+
+.wg-lh-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.wg-lh-subj {
+  font-size: var(--wg-font-sm);
+  color: var(--wg-fg);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wg-lh-sub {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10px;
+  color: var(--wg-fg-muted);
+}
+
+.wg-lh-hash {
+  font-family: var(--vscode-editor-font-family, monospace);
+  color: var(--wg-accent);
+}
+
+.wg-lh-diff-btn {
+  opacity: 0;
+  transition: opacity 0.1s ease;
+}
+
+.wg-lh-row:hover .wg-lh-diff-btn {
+  opacity: 1;
+}
+
+.wg-lh-diff {
+  margin: 0 8px 6px 18px;
+  border-radius: var(--wg-radius-sm);
+  border: 1px solid color-mix(in srgb, var(--wg-fg) 10%, transparent);
+  background: var(--wg-bg-editor);
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-size: 10.5px;
+  line-height: 1.45;
+  overflow-x: auto;
+  max-height: 160px;
+  overflow-y: auto;
+  user-select: text;
+}
+
+.wg-lh-diff-line {
+  padding: 0 6px;
+  white-space: pre;
+}
+
+.wg-lh-diff-line.hunk {
+  color: var(--wg-accent);
+  background: color-mix(in srgb, var(--wg-accent) 10%, transparent);
+  font-size: 10px;
+}
+
+.wg-lh-diff-line.add {
+  color: var(--wg-mint);
+  background: color-mix(in srgb, var(--wg-mint) 13%, transparent);
+}
+
+.wg-lh-diff-line.delete {
+  color: var(--wg-danger);
+  background: color-mix(in srgb, var(--wg-danger) 13%, transparent);
+}
+
+.wg-lh-diff-line.context {
+  color: var(--wg-fg-muted);
+}
+
+/* 4. File History List */
+.wg-fh-body {
+  padding: 2px 0;
+}
+
+.wg-fh-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  cursor: pointer;
+  border-left: 2px solid transparent;
+  transition: background-color 0.08s ease;
+}
+
+.wg-fh-row:hover {
+  background: var(--wg-bg-hover);
+}
+
+.wg-fh-row.selected {
+  background: color-mix(in srgb, var(--wg-accent) 12%, transparent);
+  border-left-color: var(--wg-accent);
+}
+
+.wg-fh-row.compared {
+  background: color-mix(in srgb, var(--wg-amber) 14%, transparent);
+  border-left-color: var(--wg-amber);
+}
+
+.wg-fh-status {
+  width: 14px;
+  text-align: center;
+  font-size: 10.5px;
+  font-weight: 700;
+  font-family: var(--vscode-editor-font-family, monospace);
+  flex-shrink: 0;
+}
+
+.wg-fh-cmp-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+  font-size: 9.5px;
+  font-weight: 700;
+  background: var(--wg-amber);
+  color: #111;
+  flex-shrink: 0;
+}
+
+.wg-fh-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.wg-fh-line1 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.wg-fh-subject {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--wg-font-md);
+  color: var(--wg-fg);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wg-fh-stats {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--wg-font-xs);
+  font-weight: 600;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.wg-fh-line2 {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10px;
+  color: var(--wg-fg-muted);
+  min-width: 0;
+}
+
+.wg-fh-hash {
+  font-family: var(--vscode-editor-font-family, monospace);
+  color: var(--wg-accent);
+  opacity: 0.9;
+  flex-shrink: 0;
+}
+
+.wg-fh-author {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.wg-fh-time {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.wg-fh-rename {
+  margin-left: auto;
+  color: var(--wg-mint);
+  font-size: 9.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wg-fh-hover-actions {
+  display: none;
+  align-items: center;
+  gap: 1px;
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  padding: 2px 3px;
+  border-radius: var(--wg-radius-md);
+  background: var(--wg-bg-sidebar);
+  box-shadow: -8px 0 10px var(--wg-bg-sidebar);
+}
+
+.wg-fh-row:hover .wg-fh-hover-actions {
+  display: inline-flex;
+}
+
+.wg-fh-more-wrap {
+  padding: 8px;
+  display: flex;
+  justify-content: center;
+}
+
+.wg-inspect-inline-hint {
+  padding: 10px 10px;
+  font-size: var(--wg-font-sm);
+  color: var(--wg-fg-muted);
+  text-align: center;
+}

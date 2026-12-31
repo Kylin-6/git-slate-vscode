@@ -4,6 +4,8 @@ import { BRANCH_COLOR_THEME_IDS, type BranchColorThemeId } from './branchThemes.
 export type ActivityBadgeMode = 'all' | 'active' | 'off';
 export type TimelineDefaultScope = 'auto' | 'all' | 'current';
 export type BlameDateFormat = 'short' | 'relative' | 'iso';
+export type BlameDisplayFormat = 'full' | 'hashFull' | 'compact' | 'authorOnly' | 'summaryOnly';
+export type BlameFontStyle = 'normal' | 'italic';
 export type DiffScopeMode = 'single' | 'all';
 export type PullStrategy = 'default' | 'rebase' | 'ff-only';
 export type SettingsScope = 'global' | 'workspace';
@@ -12,12 +14,23 @@ export interface GitSlateSettings {
   commitMode: CommitMode;
   'sidebar.defaultViewMode': FileViewMode;
   'sidebar.activityBadge': ActivityBadgeMode;
+  'sidebar.showWorktrees': boolean;
+  'sidebar.showStashes': boolean;
+  'sidebar.showBranches': boolean;
+  'sidebar.showTimeline': boolean;
+  'sidebar.showInspectTab': boolean;
   'timeline.defaultScope': TimelineDefaultScope;
   'graph.colorTheme': BranchColorThemeId;
 
   'inlineBlame.enabled': boolean;
+  'inlineBlame.format': BlameDisplayFormat;
   'inlineBlame.dateFormat': BlameDateFormat;
   'inlineBlame.maxSummaryLength': number;
+  'inlineBlame.showUncommitted': boolean;
+  'inlineBlame.hideOnEmptyLines': boolean;
+  'inlineBlame.fontStyle': BlameFontStyle;
+  'inlineBlame.opacity': number;
+  'inlineBlame.marginCh': number;
 
   'diff.defaultScope': DiffScopeMode;
   'diff.defaultLayout': DiffLayoutMode;
@@ -41,12 +54,23 @@ export const DEFAULT_SETTINGS: GitSlateSettings = {
   commitMode: 'changelist',
   'sidebar.defaultViewMode': 'flat',
   'sidebar.activityBadge': 'all',
+  'sidebar.showWorktrees': true,
+  'sidebar.showStashes': true,
+  'sidebar.showBranches': true,
+  'sidebar.showTimeline': true,
+  'sidebar.showInspectTab': true,
   'timeline.defaultScope': 'auto',
   'graph.colorTheme': 'adaptive',
 
   'inlineBlame.enabled': true,
+  'inlineBlame.format': 'full',
   'inlineBlame.dateFormat': 'short',
   'inlineBlame.maxSummaryLength': 64,
+  'inlineBlame.showUncommitted': true,
+  'inlineBlame.hideOnEmptyLines': false,
+  'inlineBlame.fontStyle': 'normal',
+  'inlineBlame.opacity': 100,
+  'inlineBlame.marginCh': 4,
 
   'diff.defaultScope': 'single',
   'diff.defaultLayout': 'unified',
@@ -112,16 +136,42 @@ export function sanitizeSettingValue<K extends SettingKey>(
       return pickEnum(raw, ['flat', 'tree'] as const, DEFAULT_SETTINGS['sidebar.defaultViewMode']) as GitSlateSettings[K];
     case 'sidebar.activityBadge':
       return pickEnum(raw, ['all', 'active', 'off'] as const, DEFAULT_SETTINGS['sidebar.activityBadge']) as GitSlateSettings[K];
+    case 'sidebar.showWorktrees':
+      return (typeof raw === 'boolean' ? raw : DEFAULT_SETTINGS['sidebar.showWorktrees']) as GitSlateSettings[K];
+    case 'sidebar.showStashes':
+      return (typeof raw === 'boolean' ? raw : DEFAULT_SETTINGS['sidebar.showStashes']) as GitSlateSettings[K];
+    case 'sidebar.showBranches':
+      return (typeof raw === 'boolean' ? raw : DEFAULT_SETTINGS['sidebar.showBranches']) as GitSlateSettings[K];
+    case 'sidebar.showTimeline':
+      return (typeof raw === 'boolean' ? raw : DEFAULT_SETTINGS['sidebar.showTimeline']) as GitSlateSettings[K];
+    case 'sidebar.showInspectTab':
+      return (typeof raw === 'boolean' ? raw : DEFAULT_SETTINGS['sidebar.showInspectTab']) as GitSlateSettings[K];
     case 'timeline.defaultScope':
       return pickEnum(raw, ['auto', 'all', 'current'] as const, DEFAULT_SETTINGS['timeline.defaultScope']) as GitSlateSettings[K];
     case 'graph.colorTheme':
       return pickEnum(raw, BRANCH_COLOR_THEME_IDS, DEFAULT_SETTINGS['graph.colorTheme']) as GitSlateSettings[K];
     case 'inlineBlame.enabled':
       return (typeof raw === 'boolean' ? raw : DEFAULT_SETTINGS['inlineBlame.enabled']) as GitSlateSettings[K];
+    case 'inlineBlame.format':
+      return pickEnum(
+        raw,
+        ['full', 'hashFull', 'compact', 'authorOnly', 'summaryOnly'] as const,
+        DEFAULT_SETTINGS['inlineBlame.format'],
+      ) as GitSlateSettings[K];
     case 'inlineBlame.dateFormat':
       return pickEnum(raw, ['short', 'relative', 'iso'] as const, DEFAULT_SETTINGS['inlineBlame.dateFormat']) as GitSlateSettings[K];
     case 'inlineBlame.maxSummaryLength':
       return clampInt(raw, 20, 160, DEFAULT_SETTINGS['inlineBlame.maxSummaryLength']) as GitSlateSettings[K];
+    case 'inlineBlame.showUncommitted':
+      return (typeof raw === 'boolean' ? raw : DEFAULT_SETTINGS['inlineBlame.showUncommitted']) as GitSlateSettings[K];
+    case 'inlineBlame.hideOnEmptyLines':
+      return (typeof raw === 'boolean' ? raw : DEFAULT_SETTINGS['inlineBlame.hideOnEmptyLines']) as GitSlateSettings[K];
+    case 'inlineBlame.fontStyle':
+      return pickEnum(raw, ['normal', 'italic'] as const, DEFAULT_SETTINGS['inlineBlame.fontStyle']) as GitSlateSettings[K];
+    case 'inlineBlame.opacity':
+      return clampInt(raw, 20, 100, DEFAULT_SETTINGS['inlineBlame.opacity']) as GitSlateSettings[K];
+    case 'inlineBlame.marginCh':
+      return clampInt(raw, 2, 16, DEFAULT_SETTINGS['inlineBlame.marginCh']) as GitSlateSettings[K];
     case 'diff.defaultScope':
       return pickEnum(raw, ['single', 'all'] as const, DEFAULT_SETTINGS['diff.defaultScope']) as GitSlateSettings[K];
     case 'diff.defaultLayout':

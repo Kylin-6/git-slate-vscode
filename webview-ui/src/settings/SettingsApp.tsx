@@ -7,8 +7,12 @@ import {
   BRANCH_COLOR_THEMES,
   type BranchColorThemeId,
 } from '../../../src/shared/branchThemes';
+import { formatInlineBlameText, sampleFormattedDate } from '../../../src/shared/blameFormat';
 import {
   DEFAULT_SETTINGS,
+  type BlameDateFormat,
+  type BlameDisplayFormat,
+  type BlameFontStyle,
   type GitSlateSettings,
   type SettingKey,
   type SettingsPanelSnapshot,
@@ -37,7 +41,7 @@ const CATEGORIES: readonly CategoryMeta[] = [
   {
     id: 'blame',
     title: '行内 Blame',
-    subtitle: '光标行尾提交者注释开关、日期格式与摘要截断长度',
+    subtitle: '光标行尾提交注释的显示字段、日期格式、空白行隐藏与字体透明度样式',
     icon: 'codicon-comment',
   },
   {
@@ -130,6 +134,46 @@ const SETTING_DEFINITIONS: readonly SettingDefinition[] = [
     },
   },
   {
+    key: 'sidebar.showInspectTab',
+    category: 'sidebar',
+    title: '显示「变更 / 透视」顶部切换栏',
+    description: '控制侧边栏顶部的「变更」与「透视」标签切换栏（支持按 Tab 键切换）；关闭后仅保留提交与变更视图。',
+    keywords: 'sidebar inspect tab lens 透视 切换 标签页',
+    control: { kind: 'boolean' },
+  },
+  {
+    key: 'sidebar.showWorktrees',
+    category: 'sidebar',
+    title: '侧边栏显示「工作树」分组',
+    description: '在侧边栏更改列表下方展示当前仓库的工作树列表与快捷操作；不使用 Worktree 时可关闭释放空间。',
+    keywords: 'sidebar worktree 工作树 显示 隐藏',
+    control: { kind: 'boolean' },
+  },
+  {
+    key: 'sidebar.showStashes',
+    category: 'sidebar',
+    title: '侧边栏显示「贮藏」分组',
+    description: '在侧边栏展示 Stash 贮藏清单与新建/应用/弹出操作；关闭后仍可通过命令面板或 Git 日志管理贮藏。',
+    keywords: 'sidebar stash 贮藏 显示 隐藏',
+    control: { kind: 'boolean' },
+  },
+  {
+    key: 'sidebar.showBranches',
+    category: 'sidebar',
+    title: '侧边栏显示「分支」分组',
+    description: '在侧边栏展示本地与远程分支树；关闭后仍可点击顶部当前分支名快速切换分支。',
+    keywords: 'sidebar branch 分支 显示 隐藏',
+    control: { kind: 'boolean' },
+  },
+  {
+    key: 'sidebar.showTimeline',
+    category: 'sidebar',
+    title: '侧边栏显示「时间线」提交图',
+    description: '在提交区上方显示紧凑的分支提交时间线；关闭后上方变更列表将自动占满全部高度。',
+    keywords: 'sidebar timeline graph 时间线 提交图 显示 隐藏',
+    control: { kind: 'boolean' },
+  },
+  {
     key: 'timeline.defaultScope',
     category: 'sidebar',
     title: '时间线默认分支范围',
@@ -161,9 +205,26 @@ const SETTING_DEFINITIONS: readonly SettingDefinition[] = [
     key: 'inlineBlame.enabled',
     category: 'blame',
     title: '启用行内 Git Blame',
-    description: '在编辑器当前光标行尾淡灰显示最近修改作者、日期与提交摘要，悬停可快速查看提交差异或在日志中定位。',
-    keywords: 'blame inline 行内 作者 提交信息',
+    description: '在编辑器当前光标行尾淡灰显示最近修改信息，悬停可快速查看提交差异、打开文件透视或在日志中定位。',
+    keywords: 'blame inline 行内 作者 提交信息 开关',
     control: { kind: 'boolean' },
+  },
+  {
+    key: 'inlineBlame.format',
+    category: 'blame',
+    title: '显示内容格式',
+    description: '自由选择行尾 Blame 展示的字段组合，兼顾高信息密度与清爽代码视野。',
+    keywords: 'blame format template author hash summary 显示 内容 字段 格式 短哈希 摘要',
+    control: {
+      kind: 'enum',
+      options: [
+        { value: 'full', label: '作者, 日期 · 摘要' },
+        { value: 'hashFull', label: '短哈希 · 作者, 日期 · 摘要' },
+        { value: 'compact', label: '作者, 日期' },
+        { value: 'authorOnly', label: '仅作者' },
+        { value: 'summaryOnly', label: '日期 · 摘要' },
+      ],
+    },
   },
   {
     key: 'inlineBlame.dateFormat',
@@ -197,6 +258,76 @@ const SETTING_DEFINITIONS: readonly SettingDefinition[] = [
         { value: 64, label: '64' },
         { value: 96, label: '96' },
         { value: 120, label: '120' },
+      ],
+    },
+  },
+  {
+    key: 'inlineBlame.showUncommitted',
+    category: 'blame',
+    title: '未提交行显示修改提示',
+    description: '开启后在本地已修改但尚未提交的行尾显示「你 · 未提交的更改」；关闭则仅显示已提交历史。',
+    keywords: 'blame uncommitted dirty 未提交 提示',
+    control: { kind: 'boolean' },
+  },
+  {
+    key: 'inlineBlame.hideOnEmptyLines',
+    category: 'blame',
+    title: '空白行隐藏行内 Blame',
+    description: '光标停在空行或仅含空格/缩进的行时自动隐藏行尾 Blame，保持空行视觉干净。',
+    keywords: 'blame empty blank line hide 空行 空白 隐藏',
+    control: { kind: 'boolean' },
+  },
+  {
+    key: 'inlineBlame.fontStyle',
+    category: 'blame',
+    title: '文字样式',
+    description: '切换行尾 Blame 注释的字体风格，斜体可进一步区分代码正文与提交注释。',
+    keywords: 'blame font italic normal 字体 斜体 样式',
+    control: {
+      kind: 'enum',
+      options: [
+        { value: 'normal', label: '常规' },
+        { value: 'italic', label: '斜体' },
+      ],
+    },
+  },
+  {
+    key: 'inlineBlame.opacity',
+    category: 'blame',
+    title: '文字不透明度',
+    description: '微调行尾 Blame 的视觉淡化程度，避免与正常代码混淆（范围 20%–100%）。',
+    keywords: 'blame opacity alpha dim 透明度 淡化 颜色',
+    control: {
+      kind: 'number',
+      min: 20,
+      max: 100,
+      step: 5,
+      unit: '%',
+      presets: [
+        { value: 45, label: '45%' },
+        { value: 65, label: '65%' },
+        { value: 80, label: '80%' },
+        { value: 100, label: '100%' },
+      ],
+    },
+  },
+  {
+    key: 'inlineBlame.marginCh',
+    category: 'blame',
+    title: '距离行尾留白间距',
+    description: '设置行尾 Blame 注释与代码末尾之间的水平留白字符数（范围 2–16 ch）。',
+    keywords: 'blame margin spacing gap 间距 留白',
+    control: {
+      kind: 'number',
+      min: 2,
+      max: 16,
+      step: 1,
+      unit: 'ch',
+      presets: [
+        { value: 2, label: '2 ch' },
+        { value: 4, label: '4 ch' },
+        { value: 6, label: '6 ch' },
+        { value: 8, label: '8 ch' },
       ],
     },
   },
@@ -948,6 +1079,54 @@ export function SettingsApp() {
                   </div>
 
                   <div class="wg-set-card">
+                    {meta.id === 'blame' && (() => {
+                      const enabled = Boolean(getDisplayValue('inlineBlame.enabled'));
+                      const format = getDisplayValue('inlineBlame.format') as BlameDisplayFormat;
+                      const dateFormat = getDisplayValue('inlineBlame.dateFormat') as BlameDateFormat;
+                      const maxSummaryLength = getDisplayValue('inlineBlame.maxSummaryLength') as number;
+                      const showUncommitted = Boolean(getDisplayValue('inlineBlame.showUncommitted'));
+                      const fontStyle = getDisplayValue('inlineBlame.fontStyle') as BlameFontStyle;
+                      const opacity = getDisplayValue('inlineBlame.opacity') as number;
+                      const marginCh = getDisplayValue('inlineBlame.marginCh') as number;
+                      const previewText = formatInlineBlameText(
+                        {
+                          shortHash: 'b50089b',
+                          author: 'Xiao Yuda',
+                          summary: 'feat(config): 将应用配置迁移到 YAML 并接入 qyg 同步工具',
+                          formattedDate: sampleFormattedDate(dateFormat),
+                          isUncommitted: false,
+                        },
+                        { format, maxSummaryLength, showUncommitted },
+                      );
+                      return (
+                        <div class="wg-blame-preview-box">
+                          <div class="wg-blame-preview-head">
+                            <span class="wg-blame-preview-label">实时效果预览</span>
+                            <span class="wg-blame-preview-meta">
+                              {enabled ? `${fontStyle === 'italic' ? '斜体' : '常规'} · ${opacity}% · ${marginCh}ch` : '已关闭'}
+                            </span>
+                          </div>
+                          <div class="wg-blame-preview-editor">
+                            <span class="wg-blame-preview-ln">56</span>
+                            <span class="wg-blame-preview-code">
+                              .integral_limit = WheelTorqueRaw(0.5),
+                            </span>
+                            {enabled && previewText && (
+                              <span
+                                class="wg-blame-preview-annot"
+                                style={{
+                                  marginLeft: `${marginCh}ch`,
+                                  fontStyle,
+                                  opacity: opacity / 100,
+                                }}
+                              >
+                                {previewText}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })()}
                     {items.map((def) => {
                       const modifiedHere = isOverriddenInScope(def.key, scope);
                       const overriddenInOtherScope =
@@ -959,6 +1138,7 @@ export function SettingsApp() {
                         def.control.kind === 'gitPath' ||
                         def.control.kind === 'stringList' ||
                         def.control.kind === 'branchTheme' ||
+                        (def.control.kind === 'enum' && def.control.options.length > 3) ||
                         (def.control.kind === 'number' && Boolean(def.control.presets));
 
                       return (

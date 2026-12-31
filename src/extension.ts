@@ -7,7 +7,9 @@ import { RepoStore } from './state/store.js';
 import { ChangelistStateManager } from './state/changelist.js';
 import { ActivityBadgeController } from './features/activityBadge.js';
 import { AutoFetchController } from './features/autoFetch.js';
+import { FileSnapshotProvider, SNAPSHOT_URI_SCHEME } from './features/fileSnapshotProvider.js';
 import { InlineBlameController } from './features/inlineBlame.js';
+import { BlameCache } from './git/blame.js';
 import { showBranchQuickPick, showWorktreeQuickPick } from './features/worktreePicker.js';
 import { CombinedDiffManager } from './views/combinedDiffManager.js';
 import { CommitViewProvider } from './views/commitViewProvider.js';
@@ -42,8 +44,24 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const diffManager = new CombinedDiffManager(context.extensionUri, store);
   const gitLogManager = new GitLogPanelManager(context.extensionUri, store, diffManager);
   const settingsManager = new SettingsPanelManager(context.extensionUri);
-  const inlineBlame = new InlineBlameController(store);
-  const commitView = new CommitViewProvider(context.extensionUri, store, changelist, diffManager);
+  const sharedBlameCache = new BlameCache();
+  // Invalidate once, before either consumer starts the replacement request.
+  context.subscriptions.push(
+    vscode.workspace.onDidSaveTextDocument((doc) => {
+      if (doc.uri.scheme === 'file') sharedBlameCache.invalidateFile(doc.uri.fsPath);
+    }),
+    store.onDidHeadChange((root) => sharedBlameCache.invalidateRepo(root)),
+    { dispose: () => sharedBlameCache.clear() },
+  );
+  const inlineBlame = new InlineBlameController(store, sharedBlameCache);
+  const commitView = new CommitViewProvider(
+    context.extensionUri,
+    store,
+    changelist,
+    diffManager,
+    sharedBlameCache,
+  );
+  const snapshotProvider = new FileSnapshotProvider();
   const activityBadge = new ActivityBadgeController(store, commitView);
   const autoFetch = new AutoFetchController(store);
 
@@ -140,6 +158,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         updateStatusBar();
       }
     }),
+    vscode.workspace.registerTextDocumentContentProvider(SNAPSHOT_URI_SCHEME, snapshotProvider),
     vscode.window.registerWebviewViewProvider(CommitViewProvider.viewId, commitView, {
       webviewOptions: { retainContextWhenHidden: true },
     }),
@@ -302,6 +321,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 
     vscode.commands.registerCommand('gitslate.toggleInlineBlame', () => {
       inlineBlame.toggle();
+    }),
+
+    vscode.commands.registerCommand('gitslate.inspectCurrentFile', async () => {
+      await commitView.revealInspectTab();
     }),
   );
 

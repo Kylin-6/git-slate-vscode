@@ -2,6 +2,7 @@ import * as fs from 'node:fs/promises';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { BlameCache } from '../../src/git/blame.js';
 import { runGit } from '../../src/git/runner.js';
 import { getRepoStatus } from '../../src/git/status.js';
 import {
@@ -40,6 +41,12 @@ import {
   getTimelineLogPage,
   resolveTimelineBaseCommit,
 } from '../../src/git/log.js';
+import {
+  getFileContentAtCommit,
+  getFileHistoryPage,
+  getLineHistory,
+  restoreFileToCommit,
+} from '../../src/git/inspect.js';
 
 describe('real git workflow integration', () => {
   let tmpBase: string;
@@ -61,6 +68,24 @@ describe('real git workflow integration', () => {
 
   afterEach(async () => {
     await fs.rm(tmpBase, { recursive: true, force: true });
+  });
+
+  it('maps blame ranges across committed, saved and unsaved changes', async () => {
+    const cache = new BlameCache();
+    const file = path.join(repoRoot, 'a.txt');
+    await fs.writeFile(file, 'line1\nchanged\nline3\n');
+    const saved = await cache.loadFile(repoRoot, file);
+    expect(saved.size).toBe(3);
+    expect(saved.get(1)).toMatchObject({ author: 'Test User', summary: 'init: base files' });
+    expect(saved.get(2)?.isUncommitted).toBe(true);
+    expect(saved.get(3)).toBe(saved.get(1));
+
+    cache.invalidateFile(file);
+    const dirty = await cache.loadFile(repoRoot, file, () => 'new\nline1\nline2\nline3\n');
+    expect(dirty.size).toBe(4);
+    expect(dirty.get(1)?.isUncommitted).toBe(true);
+    expect(dirty.get(2)).toEqual(saved.get(1));
+    expect(dirty.get(4)).toBe(dirty.get(2));
   });
 
   it('loads a commit subject and patch together and can defer log totals', async () => {
@@ -392,5 +417,66 @@ describe('real git workflow integration', () => {
 
     const baseHash = await resolveTimelineBaseCommit(repoRoot, 'feat/timeline-demo', null);
     expect(baseHash).toBe(mainHead!.hash);
+  });
+
+  it('tracks file history across renames, line history (-L), snapshot reads, and restore', async () => {
+    await fs.writeFile(
+      path.join(repoRoot, 'pid.hpp'),
+      'float kp = 1.0f;\nfloat ki = 0.1f;\nfloat kd = 0.0f;\n',
+      'utf8',
+    );
+    await commitSelectedPaths(repoRoot, { message: 'feat: add pid header', paths: ['pid.hpp'] });
+    const firstCommit = await getLastCommit(repoRoot);
+
+    await fs.writeFile(
+      path.join(repoRoot, 'pid.hpp'),
+      'float kp = 2.5f;\nfloat ki = 0.1f;\nfloat kd = 0.05f;\n',
+      'utf8',
+    );
+    await commitSelectedPaths(repoRoot, { message: 'tune: adjust kp and kd', paths: ['pid.hpp'] });
+
+    // Rename pid.hpp -> chassis_pid.hpp
+    await runGit(['mv', 'pid.hpp', 'chassis_pid.hpp'], { cwd: repoRoot });
+    await runGit(['commit', '-m', 'refactor: rename pid header'], { cwd: repoRoot });
+
+    const history = await getFileHistoryPage(repoRoot, 'chassis_pid.hpp', { limit: 10 });
+    expect(history.hasMore).toBe(false);
+    expect(history.items).toHaveLength(3);
+    expect(history.items[0]).toMatchObject({
+      status: 'R',
+      origPath: 'pid.hpp',
+      pathAtCommit: 'chassis_pid.hpp',
+      subject: 'refactor: rename pid header',
+    });
+    expect(history.items[1]).toMatchObject({
+      status: 'M',
+      pathAtCommit: 'pid.hpp',
+      additions: 2,
+      deletions: 2,
+      subject: 'tune: adjust kp and kd',
+    });
+    expect(history.items[2]).toMatchObject({
+      status: 'A',
+      pathAtCommit: 'pid.hpp',
+      additions: 3,
+      deletions: 0,
+    });
+
+    // Line history (-L) for line 1 (kp)
+    const lineHist = await getLineHistory(repoRoot, 'chassis_pid.hpp', 1, 1);
+    expect(lineHist.length).toBeGreaterThanOrEqual(2);
+    expect(lineHist[0].subject).toBe('tune: adjust kp and kd');
+    expect(lineHist[0].diffLines.some((l) => l.type === 'add' && l.text.includes('2.5f'))).toBe(
+      true,
+    );
+
+    // Read snapshot from before the rename
+    const oldSnap = await getFileContentAtCommit(repoRoot, firstCommit!.hash, 'pid.hpp');
+    expect(oldSnap).toContain('kp = 1.0f');
+
+    // Restore current renamed file to its first commit content
+    await restoreFileToCommit(repoRoot, firstCommit!.hash, 'pid.hpp', 'chassis_pid.hpp');
+    const restored = await fs.readFile(path.join(repoRoot, 'chassis_pid.hpp'), 'utf8');
+    expect(restored).toBe(oldSnap);
   });
 });

@@ -5,6 +5,7 @@ import type {
   ExtToCommitWebviewMessage,
   FileChange,
   GitBranchItem,
+  SidebarTab,
 } from '../../../src/shared/protocol';
 import { getVsCodeApi } from '../common/vscodeApi';
 import { applyBranchColorTheme } from '../common/branchTheme';
@@ -12,6 +13,7 @@ import { FileIcon } from '../common/fileIcons';
 import { buildBranchTree, type BranchTreeNode } from '../common/branchTree';
 import { DropdownSelect } from '../common/DropdownSelect';
 import { TimelinePane } from '../timeline/TimelinePane';
+import { InspectPane } from '../inspect/InspectPane';
 
 const vscode = getVsCodeApi<CommitWebviewMessage>();
 
@@ -88,6 +90,15 @@ interface ContextMenuState {
 
 const TL_COLLAPSED_KEY = 'gitslate.timelinePaneCollapsed';
 const TOP_MAX_HEIGHT_KEY = 'gitslate.sidebarTopMaxHeight';
+const ACTIVE_TAB_KEY = 'gitslate.sidebarActiveTab';
+
+function readSavedActiveTab(): SidebarTab {
+  try {
+    return window.localStorage.getItem(ACTIVE_TAB_KEY) === 'inspect' ? 'inspect' : 'changes';
+  } catch {
+    return 'changes';
+  }
+}
 
 function readSavedTimelineCollapsed(): boolean {
   try {
@@ -111,6 +122,7 @@ function readSavedTopMaxHeight(): number | null {
 
 export function CommitApp() {
   const [state, setState] = useState<CommitSidebarState | null>(null);
+  const [activeTab, setActiveTab] = useState<SidebarTab>(readSavedActiveTab);
   const [draft, setDraft] = useState('');
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({ branches: true });
   const [collapsedDirs, setCollapsedDirs] = useState<Record<string, boolean>>({});
@@ -182,12 +194,34 @@ export function CommitApp() {
     }
   };
 
+  const switchTab = (tab: SidebarTab) => {
+    setActiveTab(tab);
+    try {
+      window.localStorage.setItem(ACTIVE_TAB_KEY, tab);
+    } catch {
+      // ignore
+    }
+    vscode.postMessage({ type: 'inspectSetActive', active: tab === 'inspect' });
+  };
+
   useLayoutEffect(() => {
     const onMsg = (ev: MessageEvent<ExtToCommitWebviewMessage>) => {
       const msg = ev.data;
       if (msg.type === 'state') {
         setState(msg.state);
         setDraft(msg.state.draftMessage);
+      } else if (msg.type === 'inspectPatch') {
+        setState((prev) =>
+          prev ? { ...prev, inspect: { ...prev.inspect, ...msg.changes } } : prev,
+        );
+      } else if (msg.type === 'switchTab') {
+        setActiveTab(msg.tab);
+        try {
+          window.localStorage.setItem(ACTIVE_TAB_KEY, msg.tab);
+        } catch {
+          // ignore
+        }
+        vscode.postMessage({ type: 'inspectSetActive', active: msg.tab === 'inspect' });
       } else if (msg.type === 'toast') {
         setToast({ level: msg.level, text: msg.text });
         if (toastTimer.current) window.clearTimeout(toastTimer.current);
@@ -196,12 +230,43 @@ export function CommitApp() {
     };
     window.addEventListener('message', onMsg);
     vscode.postMessage({ type: 'ready' });
+    if (readSavedActiveTab() === 'inspect') {
+      vscode.postMessage({ type: 'inspectSetActive', active: true });
+    }
     return () => window.removeEventListener('message', onMsg);
   }, []);
 
   useEffect(() => {
     applyBranchColorTheme(state?.branchColorTheme);
   }, [state?.branchColorTheme]);
+
+  // Press Tab (outside text inputs/textareas) to switch between 变更 and 透视 tabs
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Tab' || e.ctrlKey || e.metaKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      const isTextInput =
+        target &&
+        ((target.tagName === 'INPUT' && (target as HTMLInputElement).type !== 'checkbox') ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable);
+      if (isTextInput) {
+        return;
+      }
+      if (!state || state.repos.length === 0 || !state.sidebarVisibility.inspectTab) return;
+      e.preventDefault();
+      switchTab(activeTab === 'changes' ? 'inspect' : 'changes');
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [activeTab, state?.repos.length, state?.sidebarVisibility.inspectTab]);
+
+  useEffect(() => {
+    if (state && !state.sidebarVisibility.inspectTab && activeTab === 'inspect') {
+      switchTab('changes');
+    }
+  }, [state?.sidebarVisibility.inspectTab, activeTab]);
 
   useEffect(() => {
     if (!menu) return;
@@ -215,6 +280,9 @@ export function CommitApp() {
   }, [menu]);
 
   const selectedSet = useMemo(() => new Set(state?.selectedPaths ?? []), [state?.selectedPaths]);
+  const changes = state?.snapshot?.changes;
+  const stagedFiles = useMemo(() => changes?.filter((f) => f.staged) ?? [], [changes]);
+  const unstagedFiles = useMemo(() => changes?.filter((f) => f.unstaged) ?? [], [changes]);
 
   const branchQueryLower = branchQuery.trim().toLowerCase();
   const localBranches = state?.snapshot?.localBranches ?? [];
@@ -270,8 +338,6 @@ export function CommitApp() {
     }, 200);
   };
 
-  const stagedFiles = snapshot ? snapshot.changes.filter((f) => f.staged) : [];
-  const unstagedFiles = snapshot ? snapshot.changes.filter((f) => f.unstaged) : [];
   const commitCount =
     state.commitMode === 'changelist' ? state.selectedPaths.length : stagedFiles.length;
   const canCommit =
@@ -658,9 +724,13 @@ export function CommitApp() {
         <div class="wg-topbar-actions">
           <button
             class="wg-icon-btn"
-            title="刷新"
+            title={activeTab === 'inspect' ? '刷新文件透视' : '刷新'}
             disabled={state.busy}
-            onClick={() => vscode.postMessage({ type: 'refresh' })}
+            onClick={() =>
+              vscode.postMessage({
+                type: activeTab === 'inspect' ? 'inspectRefresh' : 'refresh',
+              })
+            }
           >
             <i class="codicon codicon-refresh" />
           </button>
@@ -680,20 +750,22 @@ export function CommitApp() {
           >
             <i class="codicon codicon-git-commit" />
           </button>
-          <button
-            class="wg-icon-btn"
-            title={state.viewMode === 'tree' ? '切换为平铺列表' : '切换为目录树'}
-            onClick={() =>
-              vscode.postMessage({
-                type: 'setViewMode',
-                mode: state.viewMode === 'tree' ? 'flat' : 'tree',
-              })
-            }
-          >
-            <i
-              class={`codicon ${state.viewMode === 'tree' ? 'codicon-list-tree' : 'codicon-list-flat'}`}
-            />
-          </button>
+          {activeTab === 'changes' && (
+            <button
+              class="wg-icon-btn"
+              title={state.viewMode === 'tree' ? '切换为平铺列表' : '切换为目录树'}
+              onClick={() =>
+                vscode.postMessage({
+                  type: 'setViewMode',
+                  mode: state.viewMode === 'tree' ? 'flat' : 'tree',
+                })
+              }
+            >
+              <i
+                class={`codicon ${state.viewMode === 'tree' ? 'codicon-list-tree' : 'codicon-list-flat'}`}
+              />
+            </button>
+          )}
           <button
             class="wg-icon-btn"
             title="GitSlate 设置"
@@ -707,9 +779,49 @@ export function CommitApp() {
         </div>
       </div>
 
+      {state.repos.length > 0 && state.sidebarVisibility.inspectTab && (
+        <div class="wg-sidebar-tabs" role="tablist">
+          <button
+            role="tab"
+            aria-selected={activeTab === 'changes'}
+            class={`wg-sidebar-tab${activeTab === 'changes' ? ' active' : ''}`}
+            title="提交、变更、工作树与时间线（按 Tab 切换）"
+            onClick={() => switchTab('changes')}
+          >
+            <i class="codicon codicon-source-control" />
+            <span>变更</span>
+            {snapshot && snapshot.changes.length + snapshot.untracked.length > 0 && (
+              <span class="wg-tab-count">
+                {snapshot.changes.length + snapshot.untracked.length}
+              </span>
+            )}
+          </button>
+          <button
+            role="tab"
+            aria-selected={activeTab === 'inspect'}
+            class={`wg-sidebar-tab${activeTab === 'inspect' ? ' active' : ''}`}
+            title="当前文件透视：光标行溯源、代码归属、演变脉冲与时光机（按 Tab 切换）"
+            onClick={() => switchTab('inspect')}
+          >
+            <i class="codicon codicon-telescope" />
+            <span>透视</span>
+            {state.inspect.pinned && (
+              <span class="wg-tab-pin-dot" title="已锁定当前透视文件" />
+            )}
+          </button>
+        </div>
+      )}
+
       {state.busy && <div class="wg-busy-bar" title={state.busyMessage} />}
 
-      {!snapshot && state.activeRepoId ? (
+      {activeTab === 'inspect' && state.repos.length > 0 && state.sidebarVisibility.inspectTab ? (
+        <InspectPane
+          inspect={state.inspect}
+          busy={state.busy}
+          postMessage={(msg) => vscode.postMessage(msg)}
+          onOpenMenu={openMenu}
+        />
+      ) : !snapshot && state.activeRepoId ? (
         <div class="wg-empty">正在读取仓库状态…</div>
       ) : !snapshot ? (
         <div class="wg-empty">
@@ -734,9 +846,9 @@ export function CommitApp() {
           <div class="wg-sidebar-body" ref={sidebarBodyRef}>
             <div
               ref={scrollAreaRef}
-              class={`wg-scroll-area${timelineCollapsed ? '' : ' with-timeline'}`}
+              class={`wg-scroll-area${state.sidebarVisibility.timeline && !timelineCollapsed ? ' with-timeline' : ''}`}
               style={
-                timelineCollapsed
+                !state.sidebarVisibility.timeline || timelineCollapsed
                   ? undefined
                   : {
                       maxHeight:
@@ -873,6 +985,7 @@ export function CommitApp() {
               </>
             )}
 
+            {state.sidebarVisibility.worktrees && (
             <div class="wg-section">
               <div class="wg-section-header" onClick={() => toggleSection('worktrees')}>
                 <i
@@ -950,7 +1063,9 @@ export function CommitApp() {
                   </div>
                 ))}
             </div>
+            )}
 
+            {state.sidebarVisibility.stashes && (
             <div class="wg-section">
               <div class="wg-section-header" onClick={() => toggleSection('stashes')}>
                 <i
@@ -1013,7 +1128,9 @@ export function CommitApp() {
                   </div>
                 ))}
             </div>
+            )}
 
+            {state.sidebarVisibility.branches && (
             <div class="wg-section">
               <div class="wg-section-header" onClick={() => toggleSection('branches')}>
                 <i
@@ -1387,8 +1504,10 @@ export function CommitApp() {
                 );
               })()}
             </div>
+            )}
           </div>
 
+          {state.sidebarVisibility.timeline && (
           <TimelinePane
             timeline={state.timeline}
             headOid={snapshot.headOid}
@@ -1401,6 +1520,7 @@ export function CommitApp() {
             postMessage={(msg) => vscode.postMessage(msg)}
             onOpenMenu={openMenu}
           />
+          )}
           </div>
 
           <div class="wg-commit-dock">

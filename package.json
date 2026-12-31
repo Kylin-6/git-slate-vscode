@@ -2,7 +2,7 @@
   "name": "git-slate",
   "displayName": "GitSlate",
   "description": "%extension.description%",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "publisher": "Kylin6",
   "icon": "media/icon.png",
   "galleryBanner": {
@@ -122,6 +122,12 @@
         "icon": "$(history)"
       },
       {
+        "command": "gitslate.inspectCurrentFile",
+        "title": "%cmd.inspectCurrentFile%",
+        "category": "GitSlate",
+        "icon": "$(telescope)"
+      },
+      {
         "command": "gitslate.createStash",
         "title": "%cmd.createStash%",
         "category": "GitSlate",
@@ -158,6 +164,10 @@
     ],
     "menus": {
       "editor/context": [
+        {
+          "command": "gitslate.inspectCurrentFile",
+          "group": "navigation@98"
+        },
         {
           "command": "gitslate.openFileHistory",
           "group": "navigation@99"
@@ -214,6 +224,31 @@
           "default": "all",
           "description": "%cfg.sidebar.activityBadge%"
         },
+        "gitslate.sidebar.showWorktrees": {
+          "type": "boolean",
+          "default": true,
+          "description": "%cfg.sidebar.showWorktrees%"
+        },
+        "gitslate.sidebar.showStashes": {
+          "type": "boolean",
+          "default": true,
+          "description": "%cfg.sidebar.showStashes%"
+        },
+        "gitslate.sidebar.showBranches": {
+          "type": "boolean",
+          "default": true,
+          "description": "%cfg.sidebar.showBranches%"
+        },
+        "gitslate.sidebar.showTimeline": {
+          "type": "boolean",
+          "default": true,
+          "description": "%cfg.sidebar.showTimeline%"
+        },
+        "gitslate.sidebar.showInspectTab": {
+          "type": "boolean",
+          "default": true,
+          "description": "%cfg.sidebar.showInspectTab%"
+        },
         "gitslate.timeline.defaultScope": {
           "type": "string",
           "enum": [
@@ -259,6 +294,25 @@
           "default": true,
           "description": "%cfg.inlineBlame.enabled%"
         },
+        "gitslate.inlineBlame.format": {
+          "type": "string",
+          "enum": [
+            "full",
+            "hashFull",
+            "compact",
+            "authorOnly",
+            "summaryOnly"
+          ],
+          "enumDescriptions": [
+            "%cfg.inlineBlame.format.full%",
+            "%cfg.inlineBlame.format.hashFull%",
+            "%cfg.inlineBlame.format.compact%",
+            "%cfg.inlineBlame.format.authorOnly%",
+            "%cfg.inlineBlame.format.summaryOnly%"
+          ],
+          "default": "full",
+          "description": "%cfg.inlineBlame.format%"
+        },
         "gitslate.inlineBlame.dateFormat": {
           "type": "string",
           "enum": [
@@ -280,6 +334,43 @@
           "minimum": 20,
           "maximum": 160,
           "description": "%cfg.inlineBlame.maxSummaryLength%"
+        },
+        "gitslate.inlineBlame.showUncommitted": {
+          "type": "boolean",
+          "default": true,
+          "description": "%cfg.inlineBlame.showUncommitted%"
+        },
+        "gitslate.inlineBlame.hideOnEmptyLines": {
+          "type": "boolean",
+          "default": false,
+          "description": "%cfg.inlineBlame.hideOnEmptyLines%"
+        },
+        "gitslate.inlineBlame.fontStyle": {
+          "type": "string",
+          "enum": [
+            "normal",
+            "italic"
+          ],
+          "enumDescriptions": [
+            "%cfg.inlineBlame.fontStyle.normal%",
+            "%cfg.inlineBlame.fontStyle.italic%"
+          ],
+          "default": "normal",
+          "description": "%cfg.inlineBlame.fontStyle%"
+        },
+        "gitslate.inlineBlame.opacity": {
+          "type": "number",
+          "default": 100,
+          "minimum": 20,
+          "maximum": 100,
+          "description": "%cfg.inlineBlame.opacity%"
+        },
+        "gitslate.inlineBlame.marginCh": {
+          "type": "number",
+          "default": 4,
+          "minimum": 2,
+          "maximum": 16,
+          "description": "%cfg.inlineBlame.marginCh%"
         },
         "gitslate.diff.defaultScope": {
           "type": "string",

@@ -10,6 +10,7 @@ import type {
 export type CommitMode = 'changelist' | 'staged';
 export type FileViewMode = 'flat' | 'tree';
 export type DiffLayoutMode = 'unified' | 'split';
+export type SidebarTab = 'changes' | 'inspect';
 
 export type DisplayStatus = 'M' | 'A' | 'D' | 'R' | 'U' | 'C' | '!';
 
@@ -87,6 +88,14 @@ export interface RepoStatusSnapshot {
   updatedAt: number;
 }
 
+export interface SidebarVisibilityConfig {
+  worktrees: boolean;
+  stashes: boolean;
+  branches: boolean;
+  timeline: boolean;
+  inspectTab: boolean;
+}
+
 export interface CommitSidebarState {
   repos: RepoSummary[];
   activeRepoId: string | null;
@@ -100,6 +109,8 @@ export interface CommitSidebarState {
   busyMessage?: string;
   toast?: { type: 'info' | 'error'; text: string };
   timeline: TimelineSidebarState;
+  inspect: InspectSidebarState;
+  sidebarVisibility: SidebarVisibilityConfig;
   branchColorTheme?: BranchColorThemeId;
 }
 
@@ -156,10 +167,25 @@ export type CommitWebviewMessage =
   | { type: 'timelineRevert'; hash: string }
   | { type: 'timelineReset'; hash: string; mode: ResetMode }
   | { type: 'timelineCreateTag'; hash: string }
-  | { type: 'openSettings' };
+  | { type: 'openSettings' }
+  | { type: 'inspectSetActive'; active: boolean }
+  | { type: 'inspectTogglePin' }
+  | { type: 'inspectRefresh' }
+  | { type: 'inspectLoadMoreHistory' }
+  | { type: 'inspectSelectCommit'; hash: string | null }
+  | { type: 'inspectLoadLineHistory'; startLine?: number; endLine?: number }
+  | { type: 'inspectOpenCommitDiff'; hash: string; focusPath?: string }
+  | { type: 'inspectCompareCommits'; fromHash: string; toHash: string; focusPath?: string }
+  | { type: 'inspectCompareWithWorking'; hash: string; focusPath?: string }
+  | { type: 'inspectOpenSnapshot'; hash: string; pathAtCommit: string }
+  | { type: 'inspectRestoreFile'; hash: string; pathAtCommit: string; currentRelPath: string }
+  | { type: 'inspectOpenInGitLog'; hash?: string; pathFilter?: string }
+  | { type: 'inspectOpenFile'; path: string };
 
 export type ExtToCommitWebviewMessage =
   | { type: 'state'; state: CommitSidebarState }
+  | { type: 'inspectPatch'; changes: Partial<InspectSidebarState> }
+  | { type: 'switchTab'; tab: SidebarTab }
   | { type: 'toast'; level: 'info' | 'error'; text: string };
 
 export interface DiffLine {
@@ -405,6 +431,99 @@ export interface TimelineSidebarState {
   hasMore: boolean;
   loading: boolean;
   loadingMore: boolean;
+}
+
+// ===== Sidebar File Inspect Protocol =====
+
+export interface FileOwnershipAuthor {
+  name: string;
+  lines: number;
+  percent: number;
+  isUncommitted?: boolean;
+}
+
+export interface FileOwnershipStats {
+  totalLines: number;
+  committedLines: number;
+  uncommittedLines: number;
+  authors: FileOwnershipAuthor[];
+}
+
+export interface FileHistoryItem {
+  hash: string;
+  shortHash: string;
+  author: string;
+  authorMail: string;
+  timestamp: number;
+  relativeTime: string;
+  exactTime: string;
+  subject: string;
+  status: DisplayStatus;
+  pathAtCommit: string;
+  origPath?: string;
+  additions: number;
+  deletions: number;
+  isBinary: boolean;
+}
+
+export interface LineHistoryDiffLine {
+  type: 'hunk' | 'add' | 'delete' | 'context';
+  text: string;
+}
+
+export interface LineHistoryEntry {
+  hash: string;
+  shortHash: string;
+  author: string;
+  authorMail: string;
+  timestamp: number;
+  relativeTime: string;
+  exactTime: string;
+  subject: string;
+  diffLines: LineHistoryDiffLine[];
+}
+
+export interface InspectActiveFile {
+  repoRoot: string;
+  repoName: string;
+  relPath: string;
+  fileName: string;
+  dir: string;
+  fsPath: string;
+  isDirty: boolean;
+}
+
+export interface InspectLineBlame {
+  lineStart: number;
+  lineEnd: number;
+  hash: string;
+  shortHash: string;
+  author: string;
+  authorMail: string;
+  authorTime: number;
+  relativeTime: string;
+  exactTime: string;
+  summary: string;
+  isUncommitted: boolean;
+}
+
+export interface InspectSidebarState {
+  activeFile: InspectActiveFile | null;
+  pinned: boolean;
+  lineBlame: InspectLineBlame | null;
+  selectedCommitHash: string | null;
+  selectedCommitDetail: CommitDetail | null;
+  loadingDetail: boolean;
+  ownership: FileOwnershipStats | null;
+  fileHistory: FileHistoryItem[];
+  hasMoreHistory: boolean;
+  loadingHistory: boolean;
+  loadingMoreHistory: boolean;
+  lineHistory: LineHistoryEntry[];
+  lineHistoryRange: { start: number; end: number } | null;
+  loadingLineHistory: boolean;
+  lineHistoryError: string | null;
+  error: string | null;
 }
 
 // ===== Settings Panel Protocol =====

@@ -5,10 +5,15 @@ import type {
   CommitSidebarState,
   CommitWebviewMessage,
   ExtToCommitWebviewMessage,
+  InspectSidebarState,
+  SidebarTab,
 } from '../shared/protocol.js';
 import type { RepoStore } from '../state/store.js';
 import type { ChangelistStateManager } from '../state/changelist.js';
 import type { CombinedDiffManager } from './combinedDiffManager.js';
+import type { BlameCache } from '../git/blame.js';
+import { restoreFileToCommit } from '../git/inspect.js';
+import { buildSnapshotUri } from '../features/fileSnapshotProvider.js';
 import { pathsEqual } from '../git/pathUtils.js';
 import { sanitizeSettingValue } from '../shared/settings.js';
 import {
@@ -43,6 +48,7 @@ import { runConflictOperation } from '../git/conflict.js';
 import { pruneWorktrees, removeWorktree } from '../git/worktree.js';
 import { promptCreateWorktree } from '../features/worktreePicker.js';
 import { TimelineController } from './timelineController.js';
+import { InspectController } from './inspectController.js';
 import { buildWebviewHtml } from './webviewHtml.js';
 
 export class CommitViewProvider implements vscode.WebviewViewProvider, vscode.Disposable {
@@ -51,7 +57,10 @@ export class CommitViewProvider implements vscode.WebviewViewProvider, vscode.Di
   private view: vscode.WebviewView | undefined;
   private busy = false;
   private busyMessage: string | undefined;
+  private pendingTab: SidebarTab | undefined;
   private readonly timeline: TimelineController;
+  private readonly inspect: InspectController;
+  private lastInspectState: InspectSidebarState | undefined;
   private readonly _onDidChangeActiveRepo = new vscode.EventEmitter<string | null>();
   readonly onDidChangeActiveRepo = this._onDidChangeActiveRepo.event;
   private readonly _onDidChangeResolved = new vscode.EventEmitter<boolean>();
@@ -63,6 +72,7 @@ export class CommitViewProvider implements vscode.WebviewViewProvider, vscode.Di
     private readonly store: RepoStore,
     private readonly changelist: ChangelistStateManager,
     private readonly diffManager: CombinedDiffManager,
+    blameCache: BlameCache,
   ) {
     this.timeline = new TimelineController(
       () => this.pushState(),
@@ -72,8 +82,10 @@ export class CommitViewProvider implements vscode.WebviewViewProvider, vscode.Di
           vscode.workspace.getConfiguration('gitslate').get('timeline.defaultScope'),
         ),
     );
+    this.inspect = new InspectController(this.store, blameCache, () => this.pushInspectChanges());
     this.disposables.push(
       this.timeline,
+      this.inspect,
       this._onDidChangeActiveRepo,
       this._onDidChangeResolved,
       vscode.workspace.onDidChangeConfiguration((e) => {
@@ -87,6 +99,18 @@ export class CommitViewProvider implements vscode.WebviewViewProvider, vscode.Di
           this.changelist.setViewMode(
             sanitizeSettingValue('sidebar.defaultViewMode', cfg.get('sidebar.defaultViewMode')),
           );
+          dirty = true;
+        }
+        if (
+          e.affectsConfiguration('gitslate.sidebar.showWorktrees') ||
+          e.affectsConfiguration('gitslate.sidebar.showStashes') ||
+          e.affectsConfiguration('gitslate.sidebar.showBranches') ||
+          e.affectsConfiguration('gitslate.sidebar.showTimeline') ||
+          e.affectsConfiguration('gitslate.sidebar.showInspectTab')
+        ) {
+          if (e.affectsConfiguration('gitslate.sidebar.showTimeline')) {
+            void this.syncTimeline(true);
+          }
           dirty = true;
         }
         if (e.affectsConfiguration('gitslate.timeline.defaultScope')) {
@@ -125,6 +149,11 @@ export class CommitViewProvider implements vscode.WebviewViewProvider, vscode.Di
 
   private async syncTimeline(force: boolean): Promise<void> {
     if (!this.view) return;
+    const showTimeline = sanitizeSettingValue(
+      'sidebar.showTimeline',
+      vscode.workspace.getConfiguration('gitslate').get('sidebar.showTimeline'),
+    );
+    if (!showTimeline) return;
     const activeId = this.getActiveRepoId();
     const repo = activeId ? this.store.getRepo(activeId) : undefined;
     const snapshot = activeId ? (this.store.getSnapshot(activeId) ?? null) : null;
@@ -155,6 +184,7 @@ export class CommitViewProvider implements vscode.WebviewViewProvider, vscode.Di
 
     webviewView.onDidChangeVisibility(() => {
       if (webviewView.visible) {
+        this.pushState();
         const activeId = this.getActiveRepoId();
         if (activeId) {
           this.store.scheduleRefresh(activeId, 80);
@@ -165,6 +195,8 @@ export class CommitViewProvider implements vscode.WebviewViewProvider, vscode.Di
     webviewView.onDidDispose(() => {
       if (this.view === webviewView) {
         this.view = undefined;
+        this.lastInspectState = undefined;
+        this.inspect.setActive(false);
         this._onDidChangeResolved.fire(false);
       }
     });
@@ -225,6 +257,17 @@ export class CommitViewProvider implements vscode.WebviewViewProvider, vscode.Di
       busy: this.busy,
       busyMessage: this.busyMessage,
       timeline: this.timeline.getState(),
+      inspect: this.inspect.getState(),
+      sidebarVisibility: (() => {
+        const cfg = vscode.workspace.getConfiguration('gitslate');
+        return {
+          worktrees: sanitizeSettingValue('sidebar.showWorktrees', cfg.get('sidebar.showWorktrees')),
+          stashes: sanitizeSettingValue('sidebar.showStashes', cfg.get('sidebar.showStashes')),
+          branches: sanitizeSettingValue('sidebar.showBranches', cfg.get('sidebar.showBranches')),
+          timeline: sanitizeSettingValue('sidebar.showTimeline', cfg.get('sidebar.showTimeline')),
+          inspectTab: sanitizeSettingValue('sidebar.showInspectTab', cfg.get('sidebar.showInspectTab')),
+        };
+      })(),
       branchColorTheme: sanitizeSettingValue(
         'graph.colorTheme',
         vscode.workspace.getConfiguration('gitslate').get('graph.colorTheme'),
@@ -232,12 +275,46 @@ export class CommitViewProvider implements vscode.WebviewViewProvider, vscode.Di
     };
   }
 
+  async revealInspectTab(): Promise<void> {
+    this.inspect.inspectActiveEditor();
+    if (this.view) {
+      this.view.show?.(true);
+      void this.view.webview.postMessage({
+        type: 'switchTab',
+        tab: 'inspect',
+      } satisfies ExtToCommitWebviewMessage);
+      this.pushState();
+    } else {
+      this.pendingTab = 'inspect';
+      await vscode.commands.executeCommand('gitslate.commitView.focus');
+    }
+  }
+
   pushState(): void {
     if (!this.view) {
       return;
     }
     const msg: ExtToCommitWebviewMessage = { type: 'state', state: this.buildState() };
+    this.lastInspectState = msg.state.inspect;
     void this.view.webview.postMessage(msg);
+  }
+
+  private pushInspectChanges(): void {
+    const previous = this.lastInspectState;
+    if (!this.view?.visible || !previous) return;
+
+    // InspectController replaces arrays and objects when they change. Keep unchanged
+    // history and repository data out of cursor-move messages.
+    const next = this.inspect.getState();
+    const changed = Object.entries(next).filter(
+      ([key, value]) => value !== previous[key as keyof InspectSidebarState],
+    );
+    if (!changed.length) return;
+    this.lastInspectState = next;
+    void this.view.webview.postMessage({
+      type: 'inspectPatch',
+      changes: Object.fromEntries(changed),
+    } satisfies ExtToCommitWebviewMessage);
   }
 
   private postToast(level: 'info' | 'error', text: string): void {
@@ -273,8 +350,141 @@ export class CommitViewProvider implements vscode.WebviewViewProvider, vscode.Di
     switch (msg.type) {
       case 'ready':
         this.pushState();
+        if (this.pendingTab && this.view) {
+          const tab = this.pendingTab;
+          this.pendingTab = undefined;
+          void this.view.webview.postMessage({
+            type: 'switchTab',
+            tab,
+          } satisfies ExtToCommitWebviewMessage);
+        }
         void this.syncTimeline(false);
         return;
+
+      case 'inspectSetActive':
+        this.inspect.setActive(msg.active);
+        return;
+
+      case 'inspectTogglePin':
+        this.inspect.togglePin();
+        return;
+
+      case 'inspectRefresh':
+        await this.inspect.refresh();
+        return;
+
+      case 'inspectLoadMoreHistory':
+        await this.inspect.loadMoreHistory();
+        return;
+
+      case 'inspectSelectCommit':
+        await this.inspect.selectCommit(msg.hash);
+        return;
+
+      case 'inspectLoadLineHistory':
+        await this.inspect.loadLineHistory(msg.startLine, msg.endLine);
+        return;
+
+      case 'inspectOpenCommitDiff': {
+        const inspectFile = this.inspect.getActiveFile();
+        const targetRepoRoot = inspectFile?.repoRoot ?? repo?.root;
+        if (targetRepoRoot) {
+          await this.diffManager.openCommitDiff(targetRepoRoot, msg.hash, msg.focusPath);
+        }
+        return;
+      }
+
+      case 'inspectCompareCommits': {
+        const inspectFile = this.inspect.getActiveFile();
+        const targetRepoRoot = inspectFile?.repoRoot ?? repo?.root;
+        if (targetRepoRoot) {
+          await this.diffManager.openRangeDiff(
+            targetRepoRoot,
+            msg.fromHash,
+            msg.toHash,
+            msg.focusPath,
+          );
+        }
+        return;
+      }
+
+      case 'inspectCompareWithWorking': {
+        const inspectFile = this.inspect.getActiveFile();
+        const targetRepoRoot = inspectFile?.repoRoot ?? repo?.root;
+        if (targetRepoRoot) {
+          await this.diffManager.openRangeDiff(
+            targetRepoRoot,
+            msg.hash,
+            undefined,
+            msg.focusPath,
+          );
+        }
+        return;
+      }
+
+      case 'inspectOpenSnapshot': {
+        const inspectFile = this.inspect.getActiveFile();
+        const targetRepoRoot = inspectFile?.repoRoot ?? repo?.root;
+        if (!targetRepoRoot) return;
+        const uri = buildSnapshotUri(targetRepoRoot, msg.hash, msg.pathAtCommit);
+        const doc = await vscode.workspace.openTextDocument(uri);
+        await vscode.window.showTextDocument(doc, { preview: true });
+        return;
+      }
+
+      case 'inspectRestoreFile': {
+        const inspectFile = this.inspect.getActiveFile();
+        const targetRepoRoot = inspectFile?.repoRoot ?? repo?.root;
+        if (!targetRepoRoot) return;
+        const shortHash = msg.hash.slice(0, 7);
+        const confirm = await vscode.window.showWarningMessage(
+          `确定将 ${msg.currentRelPath} 恢复到提交 ${shortHash} 的内容吗？当前工作区中该文件的未提交更改将被覆盖。`,
+          { modal: true },
+          '恢复到此版本',
+        );
+        if (confirm !== '恢复到此版本') return;
+        await this.runBusy(`正在恢复到 ${shortHash}...`, async () => {
+          await restoreFileToCommit(targetRepoRoot, msg.hash, msg.pathAtCommit, msg.currentRelPath);
+          const targetRepo = this.store.findRepoForPath(targetRepoRoot);
+          if (targetRepo) {
+            await this.store.refreshRepo(targetRepo.id);
+          }
+          await this.inspect.refresh();
+          this.postToast('info', `已将 ${path.basename(msg.currentRelPath)} 恢复到 ${shortHash}`);
+        });
+        return;
+      }
+
+      case 'inspectOpenInGitLog': {
+        const inspectFile = this.inspect.getActiveFile();
+        const targetRepoRoot = inspectFile?.repoRoot ?? repo?.root;
+        if (targetRepoRoot) {
+          await vscode.commands.executeCommand('gitslate.openGitLog', {
+            repoRoot: targetRepoRoot,
+            hash: msg.hash,
+            pathFilter: msg.pathFilter,
+          });
+        }
+        return;
+      }
+
+      case 'inspectOpenFile': {
+        const inspectFile = this.inspect.getActiveFile();
+        const targetRepoRoot = inspectFile?.repoRoot ?? repo?.root;
+        if (!targetRepoRoot) return;
+        const fullPath = path.join(targetRepoRoot, msg.path);
+        const exists = await fs
+          .access(fullPath)
+          .then(() => true)
+          .catch(() => false);
+        if (!exists) {
+          this.postToast('info', `当前工作区中不存在 ${msg.path}`);
+          return;
+        }
+        const doc = await vscode.workspace.openTextDocument(vscode.Uri.file(fullPath));
+        await vscode.window.showTextDocument(doc, { preview: false });
+        return;
+      }
 
       case 'refresh':
         await this.runBusy('正在刷新...', async () => {

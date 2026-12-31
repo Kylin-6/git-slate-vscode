@@ -120,6 +120,11 @@ describe('settings schema & sanitization', () => {
   it('sanitizes enums, clamps numeric ranges, and deduplicates string lists', () => {
     expect(sanitizeSettingValue('commitMode', 'invalid')).toBe('changelist');
     expect(sanitizeSettingValue('sidebar.activityBadge', 'active')).toBe('active');
+    expect(sanitizeSettingValue('sidebar.showWorktrees', false)).toBe(false);
+    expect(sanitizeSettingValue('sidebar.showStashes', 'bad')).toBe(true);
+    expect(sanitizeSettingValue('sidebar.showBranches', false)).toBe(false);
+    expect(sanitizeSettingValue('sidebar.showTimeline', false)).toBe(false);
+    expect(sanitizeSettingValue('sidebar.showInspectTab', false)).toBe(false);
     expect(sanitizeSettingValue('graph.colorTheme', 'tokyo')).toBe('tokyo');
     expect(sanitizeSettingValue('graph.colorTheme', 'unknown-theme')).toBe('adaptive');
     expect(BRANCH_COLOR_THEMES).toHaveLength(8);
@@ -128,6 +133,15 @@ describe('settings schema & sanitization', () => {
     expect(getBranchColorTheme('missing').id).toBe('adaptive');
     expect(sanitizeSettingValue('inlineBlame.maxSummaryLength', 999)).toBe(160);
     expect(sanitizeSettingValue('inlineBlame.maxSummaryLength', 5)).toBe(20);
+    expect(sanitizeSettingValue('inlineBlame.format', 'hashFull')).toBe('hashFull');
+    expect(sanitizeSettingValue('inlineBlame.format', 'bogus')).toBe('full');
+    expect(sanitizeSettingValue('inlineBlame.fontStyle', 'italic')).toBe('italic');
+    expect(sanitizeSettingValue('inlineBlame.opacity', 5)).toBe(20);
+    expect(sanitizeSettingValue('inlineBlame.opacity', 150)).toBe(100);
+    expect(sanitizeSettingValue('inlineBlame.marginCh', 1)).toBe(2);
+    expect(sanitizeSettingValue('inlineBlame.marginCh', 40)).toBe(16);
+    expect(sanitizeSettingValue('inlineBlame.hideOnEmptyLines', true)).toBe(true);
+    expect(sanitizeSettingValue('inlineBlame.showUncommitted', false)).toBe(false);
     expect(sanitizeSettingValue('diff.maxFileSizeKB', 8192)).toBe(4096);
     expect(sanitizeSettingValue('sync.autoFetchIntervalMinutes', -10)).toBe(0);
     expect(
