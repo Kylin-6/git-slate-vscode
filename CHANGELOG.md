@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-31
+
+This Marketplace release also includes the sidebar history and inline blame improvements listed under 0.8.0.
+
 ### Added
 - Named changelists with independent drafts, drag-and-drop moves and per-hunk assignments within one file.
 - Sidebar hunk previews and actions, isolated list stashes, local shelves with selective cross-branch restore, binary patch import/export and single-file cherry-pick to the index.
