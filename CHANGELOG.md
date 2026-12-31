@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-31
+
 ### Added
 - Chinese and English interfaces, a three-step VS Code walkthrough and an offline user guide with examples and screenshots in both languages.
 - Common and modified settings filters, scoped JSON import and export, and previews for the log, diff and inline Blame.

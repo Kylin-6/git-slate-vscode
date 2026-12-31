@@ -1,6 +1,6 @@
 # GitSlate for VS Code
 
-[中文](https://github.com/Kylin-6/git-slate-vscode/blob/main/README.md) · [Install](https://marketplace.visualstudio.com/items?itemName=Kylin6.git-slate) · [Getting started](docs/en/getting-started.md) · [Settings](docs/en/settings.md) · [Changelog](https://github.com/Kylin-6/git-slate-vscode/blob/main/CHANGELOG.md)
+[中文](https://github.com/Kylin-6/git-slate-vscode/blob/main/README.md) · [Install](https://marketplace.visualstudio.com/items?itemName=Kylin6.git-slate) · [Getting started](docs/en/getting-started.md) · [Settings](docs/en/settings.md) · [0.11.0 changelog](https://github.com/Kylin-6/git-slate-vscode/blob/main/CHANGELOG.md)
 
 GitSlate brings commits, diffs and history into VS Code. Organize changes by task, split hunks from the same file across commits, or trace a line back to the change that introduced it.
 

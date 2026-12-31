@@ -1,6 +1,6 @@
 # GitSlate for VS Code
 
-[English](README.en.md) · [安装](https://marketplace.visualstudio.com/items?itemName=Kylin6.git-slate) · [快速入门](docs/getting-started.md) · [设置](docs/settings.md) · [更新记录](CHANGELOG.md)
+[English](README.en.md) · [安装](https://marketplace.visualstudio.com/items?itemName=Kylin6.git-slate) · [快速入门](docs/getting-started.md) · [设置](docs/settings.md) · [0.11.0 更新记录](CHANGELOG.md)
 
 GitSlate 把提交、差异和历史放在 VS Code 里。可以按任务整理变更，拆开同一文件里的两处修改，再从一行代码找到引入它的提交。
 
