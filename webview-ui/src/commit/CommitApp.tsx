@@ -9,6 +9,11 @@ import type {
 } from '../../../src/shared/protocol';
 import { getVsCodeApi } from '../common/vscodeApi';
 import { applyBranchColorTheme } from '../common/branchTheme';
+import { ReferenceProvider } from '../common/References';
+import { wrapCommitMessage } from '../../../src/shared/commitMessage';
+import { FileHunks } from './FileHunks';
+import { SubmodulesPane } from './SubmodulesPane';
+import { ShelfPane } from './ShelfPane';
 import { FileIcon } from '../common/fileIcons';
 import { buildBranchTree, type BranchTreeNode } from '../common/branchTree';
 import { DropdownSelect } from '../common/DropdownSelect';
@@ -138,7 +143,18 @@ export function CommitApp() {
   const sidebarBodyRef = useRef<HTMLDivElement | null>(null);
   const scrollAreaRef = useRef<HTMLDivElement | null>(null);
   const toastTimer = useRef<number | null>(null);
-  const draftTimer = useRef<number | null>(null);
+  const [expandedFile, setExpandedFile] = useState('');
+  const draggedFile = useRef<{ repoId: string; path: string } | null>(null);
+  const [dropId, setDropId] = useState('');
+  const pendingDraft = useRef<{ repoId: string; listId: string; message: string; timer: number } | null>(null);
+
+  const flushDraft = () => {
+    const pending = pendingDraft.current;
+    if (!pending) return;
+    window.clearTimeout(pending.timer);
+    pendingDraft.current = null;
+    vscode.postMessage({ type: 'updateDraft', repoId: pending.repoId, listId: pending.listId, message: pending.message });
+  };
 
   const toggleTimelineCollapsed = () => {
     setTimelineCollapsed((prev) => {
@@ -209,7 +225,11 @@ export function CommitApp() {
       const msg = ev.data;
       if (msg.type === 'state') {
         setState(msg.state);
-        setDraft(msg.state.draftMessage);
+        if (pendingDraft.current?.repoId !== msg.state.activeRepoId ||
+            pendingDraft.current?.listId !== msg.state.activeListId) {
+          flushDraft();
+          setDraft(msg.state.draftMessage);
+        }
       } else if (msg.type === 'inspectPatch') {
         setState((prev) =>
           prev ? { ...prev, inspect: { ...prev.inspect, ...msg.changes } } : prev,
@@ -233,7 +253,10 @@ export function CommitApp() {
     if (readSavedActiveTab() === 'inspect') {
       vscode.postMessage({ type: 'inspectSetActive', active: true });
     }
-    return () => window.removeEventListener('message', onMsg);
+    return () => {
+      flushDraft();
+      window.removeEventListener('message', onMsg);
+    };
   }, []);
 
   useEffect(() => {
@@ -280,7 +303,30 @@ export function CommitApp() {
   }, [menu]);
 
   const selectedSet = useMemo(() => new Set(state?.selectedPaths ?? []), [state?.selectedPaths]);
+  const splits = useMemo(() => new Map(state?.commitMode === 'changelist'
+    ? state.splitFiles?.map((s) => [s.path, s]) : []), [state?.splitFiles, state?.commitMode]);
+  const isSelected = (p: string, id = 'default') =>
+    splits.get(p)?.hunks.some((h) => h.listId === id && h.selected) ?? selectedSet.has(p);
   const changes = state?.snapshot?.changes;
+  const lists = useMemo(() => {
+    if (!state?.lists?.length || !state.snapshot || state.commitMode !== 'changelist') return [];
+    const owner = new Map<string, string>();
+    const files = new Map<string, FileChange[]>([['default', []]]);
+    for (const list of state.lists) {
+      files.set(list.id, []);
+      for (const p of list.paths) owner.set(p, list.id);
+    }
+    for (const file of [...state.snapshot.changes, ...state.snapshot.untracked]) {
+      const split = splits.get(file.path);
+      if (split) {
+        for (const id of new Set(split.hunks.map((h) => h.listId))) files.get(id)?.push(file);
+      } else {
+        files.get(owner.get(file.path) ?? 'default')!.push(file);
+      }
+    }
+    return [{ id: 'default', name: '默认列表' }, ...state.lists]
+      .map(({ id, name }) => ({ id, name, files: files.get(id)! }));
+  }, [state?.lists, state?.snapshot, state?.commitMode, splits]);
   const stagedFiles = useMemo(() => changes?.filter((f) => f.staged) ?? [], [changes]);
   const unstagedFiles = useMemo(() => changes?.filter((f) => f.unstaged) ?? [], [changes]);
 
@@ -332,28 +378,62 @@ export function CommitApp() {
 
   const handleDraftChange = (val: string) => {
     setDraft(val);
-    if (draftTimer.current) window.clearTimeout(draftTimer.current);
-    draftTimer.current = window.setTimeout(() => {
-      vscode.postMessage({ type: 'updateDraft', message: val });
-    }, 200);
+    if (!state.activeRepoId) return;
+    if (pendingDraft.current) window.clearTimeout(pendingDraft.current.timer);
+    pendingDraft.current = {
+      repoId: state.activeRepoId,
+      listId: state.activeListId,
+      message: val,
+      timer: window.setTimeout(flushDraft, 200),
+    };
   };
 
+  const changeList = (
+    action: Extract<CommitWebviewMessage, { type: 'changeList' }>['action'],
+    listId?: string, paths?: string[],
+  ) => {
+    if (!state.activeRepoId) return;
+    flushDraft();
+    vscode.postMessage({ type: 'changeList', repoId: state.activeRepoId, action, listId, paths });
+  };
+
+  const activeList = lists.find((l) => l.id === state.activeListId);
+  const commitPaths = activeList
+    ? activeList.files.filter((f) => isSelected(f.path, activeList.id)).map((f) => f.path)
+    : state.selectedPaths;
   const commitCount =
-    state.commitMode === 'changelist' ? state.selectedPaths.length : stagedFiles.length;
+    state.commitMode === 'changelist' ? commitPaths.length : stagedFiles.length;
+  const blockedReason = state.commitMode === 'changelist' && snapshot?.operationState
+    ? `${snapshot.operationState.label}，请先使用操作栏继续或中止`
+    : snapshot?.changes.some((f) => f.conflicted) ? '请先解决冲突' : '';
   const canCommit =
-    Boolean(snapshot) &&
+    Boolean(snapshot) && !blockedReason &&
     !state.busy &&
     draft.trim().length > 0 &&
     (state.amend || commitCount > 0);
 
   const triggerCommit = (push: boolean) => {
-    if (!canCommit) return;
+    if (!canCommit || !snapshot) return;
+    flushDraft();
     vscode.postMessage({
       type: 'commit',
+      repoId: snapshot.repoId,
+      listId: state.activeListId,
+      headOid: snapshot.headOid,
+      branch: snapshot.isDetached ? null : snapshot.branch,
+      mode: state.commitMode,
       message: draft,
       push,
       amend: state.amend,
-      paths: state.selectedPaths,
+      paths: commitPaths,
+    });
+  };
+
+  const toggleCommitMode = () => {
+    flushDraft();
+    vscode.postMessage({
+      type: 'setCommitMode',
+      mode: state.commitMode === 'changelist' ? 'staged' : 'changelist',
     });
   };
 
@@ -364,13 +444,20 @@ export function CommitApp() {
           state.commitMode === 'changelist'
             ? '切换为：传统暂存区模式'
             : '切换为：勾选直接提交 (Changelist)',
-        action: () =>
-          vscode.postMessage({
-            type: 'setCommitMode',
-            mode: state.commitMode === 'changelist' ? 'staged' : 'changelist',
-          }),
+        action: toggleCommitMode,
       },
       'sep',
+      ...(state.commitMode === 'changelist' ? [
+        { label: '新建变更列表…', action: () => changeList('create') },
+        ...(commitPaths.length ? [{
+          label: `移动勾选的 ${commitPaths.length} 个文件…`,
+          action: () => changeList('move', undefined, commitPaths),
+        }] : []),
+      ] : []),
+      { label: '管理子模块…', action: () => {
+        if (state.activeRepoId) vscode.postMessage({ type: 'submodules', repoId: state.activeRepoId, action: 'manage' });
+      } },
+      { label: '导入 Git 补丁…', action: () => vscode.postMessage({ type: 'importPatch' }) },
       { label: '新建分支...', action: () => vscode.postMessage({ type: 'branchCreate' }) },
       { label: '新建工作树...', action: () => vscode.postMessage({ type: 'createWorktree' }) },
       { label: '清理失效工作树 (Prune)', action: () => vscode.postMessage({ type: 'pruneWorktrees' }) },
@@ -445,12 +532,22 @@ export function CommitApp() {
     );
   };
 
+  const togglePaths = (paths: string[], selected: boolean, listId = 'default') => {
+    if (!state.activeRepoId) return;
+    if (listId !== state.activeListId) flushDraft();
+    vscode.postMessage({ type: 'toggleSelect', repoId: state.activeRepoId, listId, paths, selected });
+  };
+
   const renderFileRow = (
     file: FileChange,
-    opts: { showCheckbox: boolean; isStagedGroup?: boolean; indentPx?: number; compactName?: boolean },
+    opts: { listId?: string; showCheckbox: boolean; isStagedGroup?: boolean; indentPx?: number; compactName?: boolean },
   ) => {
     const { name, dir } = splitPath(file.path);
-    const checked = selectedSet.has(file.path);
+    const checked = isSelected(file.path, opts.listId);
+    const split = splits.get(file.path);
+    const rowKey = `${state.activeRepoId}:${opts.listId ?? ''}:${opts.isStagedGroup ? 'S' : 'W'}:${file.path}`;
+    const canExpand = !file.untracked && !file.isBinary && !file.conflicted && file.status === 'M';
+    const expanded = canExpand && rowKey === expandedFile;
 
     const onContextMenu = (e: MouseEvent) => {
       const items: ContextMenuState['items'] = [
@@ -470,6 +567,22 @@ export function CommitApp() {
         },
         'sep',
       ];
+      if (opts.showCheckbox) {
+        if (split) items.push({
+          label: '取消拆分，整文件归入此列表',
+          action: () => changeList('move', opts.listId, [file.path]),
+        });
+        items.push(
+          { label: split ? '整文件移至变更列表…' : '移至变更列表…', action: () => changeList('move', undefined, [file.path]) },
+          { label: split ? '搁置本组代码块…' : '搁置此文件…', action: () => changeList('shelve', opts.listId, [file.path]) },
+          { label: split ? '导出本组代码块补丁…' : '导出此文件补丁…', action: () => changeList('export', opts.listId, [file.path]) },
+        );
+      }
+      if (split) {
+        items.push('sep', { label: '复制相对路径', action: () => vscode.postMessage({ type: 'copyText', text: file.path }) });
+        openMenu(e, items);
+        return;
+      }
       if (opts.isStagedGroup) {
         items.push({
           label: '取消暂存',
@@ -504,9 +617,17 @@ export function CommitApp() {
     };
 
     return (
+      <div key={rowKey}>
       <div
-        key={`${opts.isStagedGroup ? 'S' : 'W'}:${file.path}`}
         class="wg-file-row"
+        draggable={Boolean(opts.listId)}
+        onDragStart={(e) => {
+          if (!opts.listId || !state.activeRepoId || !e.dataTransfer) return;
+          draggedFile.current = { repoId: state.activeRepoId, path: file.path };
+          e.dataTransfer.effectAllowed = 'move';
+          e.dataTransfer.setData('application/x-gitslate-file', file.path);
+        }}
+        onDragEnd={() => { draggedFile.current = null; setDropId(''); }}
         style={opts.indentPx ? { paddingLeft: `${opts.indentPx}px` } : undefined}
         title={file.origPath ? `${file.origPath} → ${file.path}` : file.path}
         onClick={() =>
@@ -518,28 +639,34 @@ export function CommitApp() {
         }
         onContextMenu={onContextMenu}
       >
+        {canExpand ? (
+          <button
+            class="wg-file-expand" aria-expanded={expanded}
+            title={expanded ? '收起代码块' : '展开代码块'}
+            onClick={(e) => { e.stopPropagation(); setExpandedFile(expanded ? '' : rowKey); }}
+          >
+            <i class={`codicon codicon-chevron-${expanded ? 'down' : 'right'}`} />
+          </button>
+        ) : <span class="wg-file-expand" />}
         {opts.showCheckbox && (
           <input
             type="checkbox"
             class="wg-checkbox"
             checked={checked}
             onClick={(e) => e.stopPropagation()}
-            onChange={(e) =>
-              vscode.postMessage({
-                type: 'toggleSelect',
-                paths: [file.path],
-                selected: (e.currentTarget as HTMLInputElement).checked,
-              })
-            }
+            onChange={(e) => togglePaths([file.path], e.currentTarget.checked, opts.listId)}
           />
         )}
         <FileIcon path={file.path} />
         <div class="wg-file-main">
           <span class="wg-file-name">{name}</span>
+          {opts.listId && file.untracked && <span class="wg-stat-add" title="未跟踪文件">U</span>}
           {!opts.compactName && dir && <span class="wg-file-dir">{dir}</span>}
         </div>
         <div class="wg-file-stats">
-          {file.isBinary ? (
+          {split ? (
+            <span class="wg-current-list">{split.hunks.filter((h) => h.listId === opts.listId).length} 块</span>
+          ) : file.isBinary ? (
             <span class="wg-file-dir">BIN</span>
           ) : (
             <>
@@ -570,7 +697,7 @@ export function CommitApp() {
               <i class={`codicon ${opts.isStagedGroup ? 'codicon-remove' : 'codicon-add'}`} />
             </button>
           )}
-          {!opts.isStagedGroup && (
+          {!opts.isStagedGroup && !split && (
             <button
               class="wg-icon-btn"
               title={file.untracked ? '删除文件' : '丢弃更改'}
@@ -588,13 +715,19 @@ export function CommitApp() {
         </div>
         <span class={`wg-file-status wg-status-${file.status}`}>{file.status}</span>
       </div>
+      {expanded && snapshot && (
+        <FileHunks repoId={snapshot.repoId} path={file.path} staged={opts.isStagedGroup}
+          listId={opts.showCheckbox ? opts.listId ?? 'default' : undefined} split={split}
+          beforeMove={flushDraft} busy={state.busy} updatedAt={snapshot.updatedAt} />
+      )}
+      </div>
     );
   };
 
   const renderTreeNodes = (
     nodes: TreeNode[],
     depth: number,
-    opts: { showCheckbox: boolean; isStagedGroup?: boolean },
+    opts: { listId?: string; showCheckbox: boolean; isStagedGroup?: boolean },
   ) => {
     return nodes.map((node) => {
       if (node.file) {
@@ -604,7 +737,7 @@ export function CommitApp() {
           compactName: true,
         });
       }
-      const dirKey = `${opts.isStagedGroup ? 'S' : 'W'}:${node.fullPath}`;
+      const dirKey = `${opts.listId ?? ''}:${opts.isStagedGroup ? 'S' : 'W'}:${node.fullPath}`;
       const isClosed = Boolean(collapsedDirs[dirKey]);
       return (
         <div key={dirKey}>
@@ -629,21 +762,77 @@ export function CommitApp() {
     sectionKey: string,
     title: string,
     files: FileChange[],
-    opts: { showCheckbox: boolean; isStagedGroup?: boolean; emptyText?: string },
+    opts: { listId?: string; showCheckbox: boolean; isStagedGroup?: boolean; emptyText?: string },
   ) => {
     const isClosed = Boolean(collapsed[sectionKey]);
     const paths = files.map((f) => f.path);
-    const selectedInGroup = paths.filter((p) => selectedSet.has(p)).length;
+    const selectedInGroup = paths.filter((p) => isSelected(p, opts.listId)).length;
     const allSelected = paths.length > 0 && selectedInGroup === paths.length;
     const someSelected = selectedInGroup > 0 && selectedInGroup < paths.length;
 
-    const addSum = files.reduce((s, f) => s + f.additions, 0);
-    const delSum = files.reduce((s, f) => s + f.deletions, 0);
+    const hasSplit = paths.some((p) => splits.has(p));
+    const addSum = hasSplit ? 0 : files.reduce((s, f) => s + f.additions, 0);
+    const delSum = hasSplit ? 0 : files.reduce((s, f) => s + f.deletions, 0);
+
+    const id = opts.listId;
+    const active = id && state.activeListId === id;
+    const listMenu = (e: MouseEvent) => {
+      const items: ContextMenuState['items'] = [];
+      if (id && !active) items.push({ label: '设为当前列表', action: () => changeList('activate', id) });
+      items.push({ label: '新建变更列表…', action: () => changeList('create') });
+      const selected = paths.filter((p) => isSelected(p, id));
+      if (selected.length) items.push({
+        label: `移动勾选的 ${selected.length} 个文件…`,
+        action: () => changeList('move', undefined, selected),
+      });
+      if (selected.length) items.push(
+        { label: `搁置勾选的 ${selected.length} 个文件…`, action: () => changeList('shelve', id, selected) },
+        { label: '导出勾选文件的补丁…', action: () => changeList('export', id, selected) },
+      );
+      if (paths.length) {
+        items.push({ label: '导出整个列表的补丁…', action: () => changeList('export', id ?? 'default') });
+        items.push({ label: '贮藏整个列表…', action: () => changeList('stash', id ?? 'default') });
+      }
+      if (id && id !== 'default') {
+        items.push('sep', { label: '重命名…', action: () => changeList('rename', id) },
+          { label: '删除列表…', action: () => changeList('remove', id) });
+      }
+      openMenu(e, items);
+    };
 
     return (
-      <div class="wg-section" key={sectionKey}>
-        <div class="wg-section-header" onClick={() => toggleSection(sectionKey)}>
-          <i class={`codicon ${isClosed ? 'codicon-chevron-right' : 'codicon-chevron-down'}`} />
+      <div
+        class={`wg-section${id && dropId === id ? ' wg-list-drop' : ''}`}
+        key={sectionKey}
+        onDragOver={(e) => {
+          if (!id || draggedFile.current?.repoId !== state.activeRepoId) return;
+          e.preventDefault();
+          if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+          setDropId(id);
+        }}
+        onDragLeave={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropId('');
+        }}
+        onDrop={(e) => {
+          if (!id || !draggedFile.current || draggedFile.current.repoId !== state.activeRepoId) return;
+          e.preventDefault();
+          changeList('move', id, [draggedFile.current.path]);
+          draggedFile.current = null;
+          setDropId('');
+        }}
+      >
+        <div
+          class={`wg-section-header${active ? ' wg-list-active' : ''}`}
+          onContextMenu={opts.showCheckbox ? listMenu : undefined}
+          onClick={() => {
+            if (id && !active) changeList('activate', id);
+            if (!id || active || isClosed) toggleSection(sectionKey);
+          }}
+        >
+          <i
+            class={`codicon ${isClosed ? 'codicon-chevron-right' : 'codicon-chevron-down'}`}
+            onClick={(e) => { e.stopPropagation(); toggleSection(sectionKey); }}
+          />
           {opts.showCheckbox && files.length > 0 && (
             <input
               type="checkbox"
@@ -653,16 +842,10 @@ export function CommitApp() {
                 if (el) el.indeterminate = someSelected;
               }}
               onClick={(e) => e.stopPropagation()}
-              onChange={(e) =>
-                vscode.postMessage({
-                  type: 'toggleSelect',
-                  paths,
-                  selected: (e.currentTarget as HTMLInputElement).checked,
-                })
-              }
+              onChange={(e) => togglePaths(paths, e.currentTarget.checked, id)}
             />
           )}
-          <span class="wg-section-title">{title}</span>
+          <span class="wg-section-title" title={id ? `${title} · 单击切换到此列表` : title}>{title}</span>
           <div class="wg-section-meta">
             {addSum > 0 && <span class="wg-stat-add">+{addSum}</span>}
             {delSum > 0 && <span class="wg-stat-del">-{delSum}</span>}
@@ -681,6 +864,11 @@ export function CommitApp() {
                 <i class={`codicon ${opts.isStagedGroup ? 'codicon-remove' : 'codicon-add'}`} />
               </button>
             )}
+            {opts.showCheckbox && sectionKey !== 'untracked' && (
+              <button class="wg-icon-btn" title="变更列表操作" onClick={listMenu}>
+                <i class={`codicon ${id ? 'codicon-more' : 'codicon-list-selection'}`} />
+              </button>
+            )}
             <span class="wg-count-badge">{files.length}</span>
           </div>
         </div>
@@ -697,6 +885,7 @@ export function CommitApp() {
   };
 
   return (
+    <ReferenceProvider values={state.autolinks}>
     <div class={`wg-commit-root${resizingTimeline ? ' resizing-tl' : ''}`}>
       <div class="wg-topbar">
         {state.repos.length > 1 ? (
@@ -713,7 +902,10 @@ export function CommitApp() {
             searchPlaceholder="筛选仓库..."
             title={snapshot?.repoRoot ?? '切换 Git 仓库'}
             minMenuWidth={190}
-            onChange={(repoId) => vscode.postMessage({ type: 'selectRepo', repoId })}
+            onChange={(repoId) => {
+              flushDraft();
+              vscode.postMessage({ type: 'selectRepo', repoId });
+            }}
           />
         ) : (
           <div class="wg-repo-title" title={snapshot?.repoRoot}>
@@ -948,7 +1140,11 @@ export function CommitApp() {
               </div>
             )}
 
-            {state.commitMode === 'changelist' ? (
+            {lists.length > 0 ? lists.map((l) =>
+              renderFileSection(l.id, l.name, l.files, {
+                showCheckbox: true, listId: l.id, emptyText: '拖入文件或右键移动到此列表',
+              }),
+            ) : state.commitMode === 'changelist' ? (
               <>
                 {renderFileSection('changes', '更改', snapshot.changes, {
                   showCheckbox: true,
@@ -1065,6 +1261,10 @@ export function CommitApp() {
             </div>
             )}
 
+            {snapshot.hasSubmodules && (
+              <SubmodulesPane key={`modules-${snapshot.repoId}`} repoId={snapshot.repoId} head={snapshot.headOid} busy={state.busy} />
+            )}
+            {state.sidebarVisibility.stashes && <ShelfPane key={snapshot.repoId} repoId={snapshot.repoId} busy={state.busy} />}
             {state.sidebarVisibility.stashes && (
             <div class="wg-section">
               <div class="wg-section-header" onClick={() => toggleSection('stashes')}>
@@ -1154,6 +1354,14 @@ export function CommitApp() {
                     }}
                   >
                     <i class="codicon codicon-search" />
+                  </button>
+                  <button
+                    class="wg-icon-btn"
+                    title="预览并清理已合并分支"
+                    disabled={state.busy}
+                    onClick={() => vscode.postMessage({ type: 'cleanupBranches' })}
+                  >
+                    <i class="codicon codicon-clear-all" />
                   </button>
                   <button
                     class="wg-icon-btn"
@@ -1530,24 +1738,32 @@ export function CommitApp() {
                   type="checkbox"
                   class="wg-checkbox"
                   checked={state.amend}
-                  onChange={(e) =>
+                  disabled={state.busy || !snapshot.headOid}
+                  onChange={(e) => {
+                    flushDraft();
                     vscode.postMessage({
-                      type: 'setAmend',
+                      type: 'setAmend', repoId: snapshot.repoId, listId: state.activeListId,
                       amend: (e.currentTarget as HTMLInputElement).checked,
-                    })
-                  }
+                    });
+                  }}
                 />
                 <span>修改上次提交</span>
               </label>
+              {state.wrapColumn > 0 && (
+                <button class="wg-icon-btn" title={`提交时正文按 ${state.wrapColumn} 列换行，点击预览到草稿`}
+                  onClick={() => handleDraftChange(wrapCommitMessage(draft, state.wrapColumn))}>
+                  <i class="codicon codicon-word-wrap" />
+                </button>
+              )}
+              {activeList && (
+                <span class="wg-current-list" title={`当前提交范围：${activeList.name}`}>
+                  {activeList.name}
+                </span>
+              )}
               <button
                 class="wg-mode-toggle"
                 title="点击切换提交模式（勾选模式 / 暂存区模式）"
-                onClick={() =>
-                  vscode.postMessage({
-                    type: 'setCommitMode',
-                    mode: state.commitMode === 'changelist' ? 'staged' : 'changelist',
-                  })
-                }
+                onClick={toggleCommitMode}
               >
                 {state.commitMode === 'changelist' ? '勾选模式' : '暂存区模式'}
               </button>
@@ -1555,7 +1771,7 @@ export function CommitApp() {
 
             <textarea
               class="wg-commit-input"
-              placeholder="提交信息 (Ctrl+Enter 提交)"
+              placeholder={activeList ? `${activeList.name} · 提交信息 (Ctrl+Enter)` : '提交信息 (Ctrl+Enter 提交)'}
               value={draft}
               onInput={(e) => handleDraftChange((e.currentTarget as HTMLTextAreaElement).value)}
               onKeyDown={(e) => {
@@ -1570,11 +1786,9 @@ export function CommitApp() {
               <button
                 class="wg-btn-primary"
                 disabled={!canCommit}
-                title={
-                  state.amend
-                    ? `修改上次提交${commitCount > 0 ? ` (${commitCount} 个文件)` : ''}`
-                    : `提交 ${commitCount} 个文件`
-                }
+                title={blockedReason || (state.amend
+                  ? `修改上次提交${commitCount > 0 ? ` (${commitCount} 个文件)` : ''}`
+                  : `提交 ${commitCount} 个文件`)}
                 onClick={() => triggerCommit(false)}
               >
                 {state.amend
@@ -1586,7 +1800,7 @@ export function CommitApp() {
               <button
                 class="wg-btn-secondary"
                 disabled={!canCommit}
-                title="提交并推送到远程"
+                title={blockedReason || '提交并推送到远程'}
                 onClick={() => triggerCommit(true)}
               >
                 提交并推送
@@ -1675,5 +1889,6 @@ export function CommitApp() {
 
       {toast && <div class={`wg-toast ${toast.level}`}>{toast.text}</div>}
     </div>
+    </ReferenceProvider>
   );
 }

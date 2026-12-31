@@ -9,7 +9,7 @@
   position: relative;
 }
 
-/* Single-row flat filter bar */
+/* Log filters */
 .wg-log-toolbar {
   display: flex;
   align-items: center;
@@ -34,8 +34,8 @@
   background: var(--vscode-input-background);
   color: var(--vscode-input-foreground);
   min-width: 110px;
-  width: 190px;
-  flex-shrink: 1;
+  flex: 1 1 190px;
+  max-width: 280px;
 }
 
 .wg-log-search-box:focus-within {
@@ -62,9 +62,11 @@
   display: flex;
   align-items: center;
   gap: 5px;
-  flex-wrap: nowrap;
   min-width: 0;
-  overflow: hidden;
+}
+
+.wg-filter-chips .wg-dd-wrap {
+  flex-shrink: 1;
 }
 
 .wg-path-chip {
@@ -78,10 +80,8 @@
   background: color-mix(in srgb, var(--wg-fg) 4%, transparent);
   color: var(--wg-fg-muted);
   font-size: var(--wg-font-md);
-  width: 88px;
-  min-width: 68px;
-  flex-shrink: 1;
-  transition: width 0.14s ease, background-color 0.12s ease, border-color 0.12s ease;
+  width: 128px;
+  min-width: 76px;
 }
 
 .wg-path-chip .codicon {
@@ -100,7 +100,6 @@
   background: var(--vscode-input-background);
   border-color: var(--wg-focus);
   color: var(--wg-fg);
-  width: 150px;
 }
 
 .wg-path-chip input {
@@ -152,6 +151,23 @@
   color: var(--vscode-descriptionForeground);
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
+}
+
+.wg-log-views {
+  display: none;
+}
+
+.wg-branches-pane {
+  max-width: 23%;
+}
+
+.wg-detail-pane {
+  max-width: 42%;
+  container-type: inline-size;
+}
+
+.wg-detail-loading {
+  animation: wg-fade-in 0.1s 240ms backwards;
 }
 
 .wg-log-panes {
@@ -320,7 +336,8 @@
 /* Center column: Virtualized DAG List */
 .wg-log-center {
   flex: 1;
-  min-width: 280px;
+  min-width: 0;
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -392,6 +409,52 @@
   background: var(--wg-log-row-bg);
 }
 
+.wg-graph-filters {
+  display: flex;
+  gap: 4px;
+  padding: 3px 6px;
+}
+
+.wg-graph-filters button,
+.wg-commit-row.wg-folded {
+  color: var(--wg-fg-muted);
+  font-size: var(--wg-font-sm);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: left;
+}
+
+.wg-graph-filters button {
+  padding: 2px 5px;
+  background: var(--wg-bg-hover);
+  border-radius: var(--wg-radius-sm);
+}
+
+.wg-batch-toolbar {
+  align-items: center;
+  justify-content: space-between;
+}
+
+.wg-batch-toolbar button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--wg-fg);
+}
+
+.wg-batch-toolbar button:hover {
+  background: var(--vscode-toolbar-hoverBackground);
+}
+
+.wg-commit-row.traced {
+  box-shadow: inset 2px 0 var(--wg-focus);
+}
+
+.wg-commit-row.traced:not(.selected):not(:hover) {
+  --wg-log-row-bg: color-mix(in srgb, var(--wg-focus) 12%, var(--wg-bg-editor));
+}
+
 .wg-commit-row:hover {
   --wg-log-row-bg: var(--wg-bg-hover);
 }
@@ -436,6 +499,18 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+@container (max-width: 490px) {
+  .wg-commit-meta .wg-author-name {
+    display: none;
+  }
+}
+
+@container (max-width: 390px) {
+  .wg-commit-row .wg-commit-meta {
+    display: none;
+  }
 }
 
 .wg-commit-subject-wrap.head {
@@ -826,6 +901,10 @@
   cursor: pointer;
 }
 
+.wg-detail-file-row:not(:hover):not(:focus-within) .wg-pick-file {
+  opacity: 0;
+}
+
 .wg-detail-file-row:hover {
   background: var(--vscode-list-hoverBackground);
 }
@@ -886,6 +965,13 @@
   overflow: hidden;
 }
 
+@container (max-width: 310px) {
+  .wg-detail-footer,
+  .wg-detail-file-row .wg-diffstat-bars {
+    display: none;
+  }
+}
+
 .wg-detail-footer kbd {
   display: inline-flex;
   align-items: center;
@@ -902,4 +988,160 @@
 
 .wg-footer-dot {
   opacity: 0.5;
+}
+
+.wg-rebase {
+  width: min(760px, 96vw);
+  max-height: 88vh;
+  padding: 0;
+  border: 1px solid var(--wg-border);
+  border-radius: var(--wg-radius-lg);
+  box-shadow: var(--wg-shadow-menu);
+  color: var(--wg-fg);
+  background: var(--vscode-editorWidget-background, var(--wg-bg-editor));
+}
+.wg-rebase[open] { display: flex; flex-direction: column; }
+.wg-rebase::backdrop { background: rgba(0, 0, 0, .38); }
+.wg-rebase header, .wg-rebase footer, .wg-rebase-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 10px 14px;
+}
+.wg-rebase header strong, .wg-rebase footer span { flex: 1; overflow-wrap: anywhere; }
+.wg-rebase header span, .wg-rebase-hint, .wg-rebase footer span {
+  font-size: var(--wg-font-md);
+  color: var(--wg-fg-muted);
+}
+.wg-rebase-hint, .wg-rebase-warning { padding: 0 14px 10px; }
+.wg-rebase-warning { color: var(--wg-amber); }
+.wg-rebase-list { overflow: auto; border-block: 1px solid var(--wg-border); }
+.wg-rebase-row { padding: 6px 10px; min-width: 450px; }
+.wg-rebase-row:hover { background: var(--wg-bg-hover); }
+.wg-rebase-row + .wg-rebase-row, .wg-rebase-result + .wg-rebase-result {
+  border-top: 1px solid var(--wg-border-subtle);
+}
+.wg-rebase-row .codicon-gripper { cursor: grab; color: var(--wg-fg-muted); }
+.wg-rebase-row span { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.wg-rebase-row.drop span { text-decoration: line-through; }
+.wg-rebase .drop, .wg-rebase .drop select { color: var(--wg-danger); }
+.wg-rebase-row select, .wg-rebase-row textarea {
+  background: var(--vscode-input-background);
+  color: var(--vscode-input-foreground);
+  padding: 4px;
+  border: 1px solid var(--wg-border);
+  border-radius: var(--wg-radius-sm);
+}
+.wg-rebase-row select { width: 145px; font-size: var(--wg-font-md); }
+.wg-rebase-row textarea { flex: 1; min-width: 0; resize: vertical; }
+.wg-rebase code { color: var(--wg-accent); font: 12px var(--vscode-editor-font-family); }
+.wg-rebase-result { padding: 10px 16px; }
+.wg-rebase-result pre { margin: 4px 0 0; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* In a split editor keep the selected commit and its detail readable. */
+@media (max-width: 899px) {
+  .wg-log-toolbar {
+    height: auto;
+    padding: 5px 8px;
+    flex-wrap: wrap;
+  }
+
+  .wg-log-views {
+    display: flex;
+    gap: 2px;
+    border-radius: var(--wg-radius-md);
+    background: color-mix(in srgb, var(--wg-fg) 5%, transparent);
+  }
+
+  .wg-log-views button {
+    padding: 3px 7px;
+    font-size: var(--wg-font-sm);
+    color: var(--wg-fg-muted);
+    border-radius: var(--wg-radius-md);
+  }
+
+  .wg-log-views button[aria-pressed=true] {
+    background: color-mix(in srgb, var(--wg-accent) 16%, transparent);
+    color: var(--wg-accent);
+  }
+
+  .wg-filter-chips {
+    order: 1;
+    width: 100%;
+  }
+
+  .wg-path-chip {
+    flex: 1;
+  }
+
+  .wg-resizer,
+  .wg-log-panes:not([data-pane=branches]) .wg-branches-pane,
+  .wg-log-panes[data-pane=branches] .wg-log-center {
+    display: none;
+  }
+
+  .wg-branches-pane {
+    flex: 1;
+    max-width: none;
+  }
+
+  .wg-detail-pane {
+    border-left: 1px solid var(--wg-border);
+  }
+}
+
+@media (min-width: 620px) and (max-width: 899px) {
+  .wg-log-views button:last-child {
+    display: none;
+  }
+}
+
+@media (max-width: 619px) {
+  .wg-rebase-row {
+    min-width: 0;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .wg-rebase-row select {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .wg-rebase-row :is(span, textarea) {
+    order: 1;
+    flex-basis: 100%;
+  }
+
+  .wg-log-panes:not([data-pane=detail]) .wg-detail-pane,
+  .wg-log-panes[data-pane=detail] .wg-log-center,
+  .wg-commit-count,
+  .wg-clear-filters-btn span {
+    display: none;
+  }
+
+  .wg-detail-pane {
+    flex: 1;
+    max-width: none;
+    border: 0;
+  }
+
+  .wg-log-toolbar > .wg-dd-wrap {
+    max-width: 22%;
+  }
+
+  .wg-log-search-box {
+    flex: 1;
+    min-width: 75px;
+    max-width: none;
+  }
+
+  .wg-filter-chips .wg-dd-trigger {
+    gap: 2px;
+    padding: 0 4px;
+  }
+
+  .wg-filter-chips .wg-dd-trigger:not(.active) .wg-dd-value {
+    display: none;
+  }
 }

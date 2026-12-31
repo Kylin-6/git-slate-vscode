@@ -8,8 +8,13 @@ import { ChangelistStateManager } from './state/changelist.js';
 import { ActivityBadgeController } from './features/activityBadge.js';
 import { AutoFetchController } from './features/autoFetch.js';
 import { FileSnapshotProvider, SNAPSHOT_URI_SCHEME } from './features/fileSnapshotProvider.js';
+import { registerEditorTools } from './features/editorTools.js';
 import { InlineBlameController } from './features/inlineBlame.js';
 import { BlameCache } from './git/blame.js';
+import { manageSubmodules } from './features/submodules.js';
+import { importPatch } from './features/patch.js';
+import { showBackups } from './features/recovery.js';
+import { showBranchCleanup } from './features/branchCleanup.js';
 import { showBranchQuickPick, showWorktreeQuickPick } from './features/worktreePicker.js';
 import { CombinedDiffManager } from './views/combinedDiffManager.js';
 import { CommitViewProvider } from './views/commitViewProvider.js';
@@ -61,6 +66,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     diffManager,
     sharedBlameCache,
   );
+  registerEditorTools(context, store, sharedBlameCache, commitView);
   const snapshotProvider = new FileSnapshotProvider();
   const activityBadge = new ActivityBadgeController(store, commitView);
   const autoFetch = new AutoFetchController(store);
@@ -198,7 +204,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 
     vscode.commands.registerCommand(
       'gitslate.openCommitDiff',
-      async (arg?: { repoRoot?: string; hash?: string }) => {
+      async (arg?: { repoRoot?: string; hash?: string; focusPath?: string }) => {
         const repoRoot = arg?.repoRoot ?? getFallbackRepoRoot(store, commitView);
         if (!repoRoot) {
           return;
@@ -211,7 +217,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
           });
         }
         if (hash?.trim()) {
-          await diffManager.openCommitDiff(repoRoot, hash.trim());
+          await diffManager.openCommitDiff(repoRoot, hash.trim(), arg?.focusPath);
         }
       },
     ),
@@ -242,6 +248,25 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       }
       await showWorktreeQuickPick(store, repoId);
     }),
+
+    ...([
+      ['gitslate.cleanupBranches', showBranchCleanup],
+      ['gitslate.importPatch', importPatch],
+      ['gitslate.manageSubmodules', manageSubmodules],
+      ['gitslate.recoverHistory', showBackups],
+    ] as const).map(([command, run]) => vscode.commands.registerCommand(command, async (fromLog?: string) => {
+      const logId = command === 'gitslate.recoverHistory' ? fromLog ?? gitLogManager.getFocusedRepoId() : null;
+      const id = logId ?? commitView.getActiveRepoId();
+      const repo = id ? store.getRepo(id) : undefined;
+      if (!repo) return vscode.window.showInformationMessage('GitSlate: 当前工作区未检测到 Git 仓库');
+      try {
+        await run(repo.root);
+      } catch (error) {
+        void vscode.window.showErrorMessage(`GitSlate: ${error instanceof Error ? error.message : String(error)}`);
+      } finally {
+        await store.refreshRepo(repo.id);
+      }
+    })),
 
     vscode.commands.registerCommand('gitslate.switchBranch', async () => {
       const repoId = commitView.getActiveRepoId();

@@ -217,6 +217,31 @@
   background: var(--wg-bg-hover);
 }
 
+.wg-list-active {
+  box-shadow: inset 2px 0 var(--wg-focus);
+}
+
+.wg-list-active .wg-section-title,
+.wg-current-list {
+  color: var(--wg-accent);
+}
+
+.wg-current-list {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: right;
+  font-size: var(--wg-font-sm);
+}
+
+.wg-list-drop {
+  outline: 1px dashed var(--vscode-focusBorder);
+  outline-offset: -1px;
+  background: var(--vscode-list-dropBackground);
+}
+
 .wg-section-header > .codicon {
   font-size: 13px;
   flex-shrink: 0;
@@ -308,10 +333,73 @@
   align-items: center;
   gap: 6px;
   height: var(--wg-row-h);
-  padding: 0 8px 0 12px;
+  padding: 0 8px 0 6px;
   cursor: pointer;
   font-size: var(--wg-font-md);
   position: relative;
+}
+
+.wg-file-expand {
+  display: inline-flex;
+  flex: 0 0 12px;
+  align-items: center;
+  justify-content: center;
+  color: var(--wg-fg-muted);
+  min-width: 0;
+}
+
+.wg-file-expand .codicon {
+  font-size: 12px;
+}
+
+.wg-side-hunks {
+  margin: 0 8px 5px 12px;
+  border-left: 1px solid var(--wg-border);
+  padding-left: 6px;
+}
+
+.wg-side-hunk-head {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--wg-fg-muted);
+  font-size: var(--wg-font-sm);
+  height: var(--wg-row-h);
+}
+
+.wg-side-hunk-head span {
+  flex: 1;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+
+.wg-side-hunk-code {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  text-align: left;
+  font: var(--wg-font-sm)/1.6 var(--vscode-editor-font-family, monospace);
+  tab-size: 2;
+  color: var(--wg-fg-muted);
+}
+
+.wg-side-hunk-code span {
+  display: block;
+  padding: 0 4px;
+  white-space: pre;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wg-side-hunk-code .add {
+  background: var(--vscode-diffEditor-insertedLineBackground, color-mix(in srgb, var(--wg-mint) 11%, transparent));
+  color: var(--wg-mint);
+}
+
+.wg-side-hunk-code .del {
+  background: var(--vscode-diffEditor-removedLineBackground, color-mix(in srgb, var(--wg-danger) 10%, transparent));
+  color: var(--wg-danger);
 }
 
 .wg-file-row:hover {

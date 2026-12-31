@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 
 export interface GitRunOptions {
   cwd: string;
@@ -64,6 +65,14 @@ export function probeGitVersion(customPath?: string): Promise<{ ok: boolean; tex
       },
     );
   });
+}
+
+// Git patches can contain arbitrary bytes even when Git classifies a file as text.
+export async function readGitBytes(cwd: string, args: string[]): Promise<Buffer> {
+  const { stdout } = await promisify(execFile)(gitExecutable, ['-c', 'core.quotepath=false', ...args], {
+    cwd, encoding: 'buffer', maxBuffer: DEFAULT_MAX_BUFFER, timeout: DEFAULT_TIMEOUT_MS, windowsHide: true,
+  });
+  return stdout;
 }
 
 export function runGit(args: string[], options: GitRunOptions): Promise<GitRunResult> {

@@ -1,6 +1,12 @@
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
+import { confirmPatch, savePatch } from '../features/patch.js';
+import { autoStashWarning } from '../features/recovery.js';
+import { runBatch, selectedRange, selectCommits, squashSelection } from '../git/batch.js';
+import { fileCommitPatch, treePatch } from '../git/patch.js';
+import { runGit } from '../git/runner.js';
+import { openReference } from '../features/links.js';
 import type {
   ExtToLogWebviewMessage,
   GitLogCommitRow,
@@ -9,6 +15,9 @@ import type {
   GitRefsSummary,
   LogWebviewMessage,
 } from '../shared/protocol.js';
+import { AutoStashConflict, detectRepoOperation } from '../git/conflict.js';
+import { prepareFixup, commitFixup, prepareRebase, applyRebase, currentBranchState, hasTrackedChanges } from '../git/rebase.js';
+import { foldFixups, type RebasePlan } from '../shared/rebase.js';
 import { getGitRefsSummary } from '../git/branch.js';
 import { getCommitDetail, getCommitLogPage, getRangeCompareDetail } from '../git/log.js';
 import {
@@ -54,9 +63,12 @@ export interface SerializedGitLogState {
 export class GitLogPanelManager implements vscode.Disposable {
   public static readonly viewType = 'gitslate.gitLog';
 
+  private rewriteBusy = false;
+  private rebase?: { root: string; plan: RebasePlan };
   private panel: vscode.WebviewPanel | undefined;
   private activeRepoId: string | null = null;
   private filter: GitLogFilter = { ...DEFAULT_FILTER };
+  private loadedRepoId: string | null = null;
   private refs: GitRefsSummary = EMPTY_REFS;
   private commits: GitLogCommitRow[] = [];
   private hasMore = false;
@@ -77,7 +89,8 @@ export class GitLogPanelManager implements vscode.Disposable {
       this.store.onDidChangeRepos(() => {
         if (this.panel) {
           this.ensureValidRepo();
-          this.pushState();
+          if (this.loadedRepoId !== this.activeRepoId) void this.reloadAll(true);
+          else this.pushState();
         }
       }),
       this.store.onDidUpdateSnapshot((snapshot) => {
@@ -92,7 +105,7 @@ export class GitLogPanelManager implements vscode.Disposable {
         }
       }),
       vscode.workspace.onDidChangeConfiguration((e) => {
-        if (this.panel && e.affectsConfiguration('gitslate.graph.colorTheme')) {
+        if (this.panel && (e.affectsConfiguration('gitslate.graph.colorTheme') || e.affectsConfiguration('gitslate.autolinks'))) {
           this.pushState();
         }
       }),
@@ -163,6 +176,10 @@ export class GitLogPanelManager implements vscode.Disposable {
     }
   }
 
+  getFocusedRepoId(): string | null {
+    return this.panel?.active ? this.activeRepoId : null;
+  }
+
   private getActiveRepo() {
     this.ensureValidRepo();
     return this.activeRepoId ? this.store.getRepo(this.activeRepoId) : undefined;
@@ -199,6 +216,7 @@ export class GitLogPanelManager implements vscode.Disposable {
     panel.onDidDispose(() => {
       if (this.panel === panel) {
         this.panel = undefined;
+        this.rebase = undefined;
         this.loadAbort?.abort();
         this.detailAbort?.abort();
       }
@@ -229,6 +247,7 @@ export class GitLogPanelManager implements vscode.Disposable {
       repoRoot: repo?.root ?? null,
       repoName: repo?.name ?? '未检测到仓库',
       refs: this.refs,
+      autolinks: sanitizeSettingValue('autolinks', vscode.workspace.getConfiguration('gitslate').get('autolinks')),
       filter: this.filter,
       commits: this.commits,
       hasMore: this.hasMore,
@@ -253,12 +272,19 @@ export class GitLogPanelManager implements vscode.Disposable {
 
   private async reloadAll(reloadRefs: boolean): Promise<void> {
     this.loadAbort?.abort();
+    this.loadingMore = false;
     const repo = this.getActiveRepo();
-    if (!repo) {
-      this.loading = false;
+    if (this.loadedRepoId !== this.activeRepoId) {
+      this.detailAbort?.abort();
+      this.loadedRepoId = this.activeRepoId;
       this.refs = EMPTY_REFS;
       this.commits = [];
       this.hasMore = false;
+      this.totalCount = null;
+      reloadRefs = true;
+    }
+    if (!repo) {
+      this.loading = false;
       this.totalCount = 0;
       this.pushState();
       return;
@@ -277,6 +303,7 @@ export class GitLogPanelManager implements vscode.Disposable {
           limit: PAGE_SIZE,
           skip: 0,
           includeTotalCount: 'defer',
+          tips: this.store.getSnapshot(repo.id),
           signal: ctrl.signal,
         }),
       ]);
@@ -311,6 +338,8 @@ export class GitLogPanelManager implements vscode.Disposable {
     const repo = this.getActiveRepo();
     if (!repo) return;
 
+    // Pagination belongs to the same repository and filter as the initial page.
+    const signal = this.loadAbort?.signal;
     this.loadingMore = true;
     this.pushState();
 
@@ -321,14 +350,19 @@ export class GitLogPanelManager implements vscode.Disposable {
         limit: nextCount,
         skip: 0,
         includeTotalCount: false,
+        tips: this.refs,
+        signal,
       });
+      if (signal?.aborted) return;
       this.commits = page.commits;
       this.hasMore = page.hasMore;
     } catch (err) {
-      this.postToast('error', err instanceof Error ? err.message : String(err));
+      if (!signal?.aborted) this.postToast('error', err instanceof Error ? err.message : String(err));
     } finally {
-      this.loadingMore = false;
-      this.pushState();
+      if (!signal?.aborted) {
+        this.loadingMore = false;
+        this.pushState();
+      }
     }
   }
 
@@ -390,10 +424,127 @@ export class GitLogPanelManager implements vscode.Disposable {
     }
   }
 
+  private async editHistory(
+    repo: { id: string; root: string },
+    msg: Extract<LogWebviewMessage, { type: 'prepareRebase' | 'createFixup' | 'applyRebase' | 'batch' }>,
+  ): Promise<void> {
+    if (this.rewriteBusy || msg.repoId !== repo.id) return;
+    this.rewriteBusy = true;
+    this.postMessage({ type: 'rebaseBusy', busy: true });
+    let refresh = false;
+    try {
+      if (msg.type === 'batch') {
+        const rows = selectCommits(this.commits, msg.hashes);
+        const { action } = msg;
+        if (action === 'messages' || action === 'hashes') {
+          const hashes = rows.map((r) => r.hash);
+          const text = action === 'hashes' ? hashes.join('\n') :
+            (await runGit(['log', '--no-walk=unsorted', '--format=%B', ...hashes], { cwd: repo.root })).stdout.trimEnd();
+          await vscode.env.clipboard.writeText(text);
+          this.postToast('info', `已复制 ${rows.length} 条提交的${action === 'hashes' ? '提交号' : '完整说明'}`);
+          return;
+        }
+        if (action === 'diff' || action === 'export') {
+          const range = await selectedRange(repo.root, rows);
+          if (action === 'diff') await this.diffManager.openRangeDiff(repo.root, range.from, range.to);
+          else await savePatch(repo.root, await treePatch(repo.root, range), `commits-${rows.length}`);
+          return;
+        }
+        if (action === 'squash') {
+          const plan = await prepareRebase(repo.root, rows.at(-1)!.hash);
+          const steps = squashSelection(plan, rows);
+          if (this.activeRepoId !== repo.id || !this.panel) return;
+          this.rebase = { root: repo.root, plan };
+          this.postMessage({ type: 'rebasePlan', plan: { ...plan, steps } });
+          return;
+        }
+        if (action !== 'revert' && action !== 'cherry-pick') return;
+        if (rows.some((c) => c.parents.length > 1)) throw new Error('请排除合并提交再批量操作');
+        const expected = await currentBranchState(repo.root);
+        if (await hasTrackedChanges(repo.root)) throw new Error('请先提交或贮藏工作区和暂存区的改动');
+        const sequence = action === 'revert' ? rows : rows.slice().reverse();
+        const detail = sequence.map((r, i) => `${i + 1}. ${r.hash.slice(0, 8)} ${r.subject}`).join('\n');
+        const confirmed = await vscode.window.showWarningMessage(
+          `在 ${expected.branch} 上依次执行 ${rows.length} 次 ${action}？`,
+          { modal: true, detail: `${detail}\n将创建恢复点。发生冲突时可在侧栏继续或中止。` }, '按此顺序执行',
+        );
+        if (confirmed !== '按此顺序执行' || this.activeRepoId !== repo.id) return;
+        refresh = true;
+        const backup = await runBatch(repo.root, rows, action, expected);
+        this.postToast('info', `已完成 ${rows.length} 次 ${action}，已保存恢复点 ${backup.split('/').pop()}`);
+        return;
+      }
+
+      if (msg.type === 'applyRebase') {
+        const pending = this.rebase;
+        if (!pending || pending.root !== repo.root) throw new Error('仓库已变化，请重新打开变基计划');
+        const { plan } = pending;
+        const dropped = msg.steps.filter((step) => step.action === 'drop').length;
+        const published = plan.published ? '检测到已推送的提交。改写后将影响协作者！\n' : '';
+        const autoStash = await hasTrackedChanges(repo.root);
+        const decision = await vscode.window.showWarningMessage(
+          `改写 ${plan.branch} 的 ${plan.steps.length} 条提交？`,
+          { modal: true, detail: `${published}将删除 ${dropped} 条提交，执行前会保存恢复引用。不会自动推送。${autoStash ? '\n' + autoStashWarning : ''}` },
+          autoStash ? '自动贮藏并变基' : '执行变基',
+        );
+        if (!decision || this.activeRepoId !== repo.id || this.rebase !== pending) return;
+        refresh = true;
+        const backup = await applyRebase(repo.root, plan, msg.steps, autoStash);
+        this.rebase = undefined;
+        this.postMessage({ type: 'rebasePlan', plan: null });
+        void vscode.window.showInformationMessage(`GitSlate: 变基完成。恢复引用 ${backup}`);
+        return;
+      }
+
+      if (msg.type === 'createFixup') {
+        const target = await prepareFixup(repo.root, msg.hash);
+        const mode = await vscode.window.showInformationMessage(
+          `用全部已暂存改动修正 ${msg.hash.slice(0, 7)}？`,
+          { modal: true, detail: `${target.subject}\n${target.summary}\n将创建新提交，稍后可在交互式变基中合并。` },
+          'Fixup', 'Squash',
+        );
+        if (!mode || this.activeRepoId !== repo.id) return;
+        refresh = true;
+        await commitFixup(repo.root, target, mode === 'Fixup' ? 'fixup' : 'squash');
+        const organize = await vscode.window.showInformationMessage(
+          `GitSlate: 已创建 ${mode} 提交`, '预览自动合并',
+        );
+        if (!organize) return;
+      }
+
+      const plan = await prepareRebase(repo.root, msg.hash);
+      if (this.activeRepoId !== repo.id || !this.panel) return;
+      this.rebase = { root: repo.root, plan };
+      const steps = foldFixups(plan.steps);
+      if (msg.type === 'prepareRebase' && msg.reword) steps[0] = { ...steps[0], action: 'reword' };
+      this.postMessage({ type: 'rebasePlan', plan: { ...plan, steps } });
+    } catch (err) {
+      const gitDir = this.store.getRepo(repo.id)?.gitDir;
+      if (err instanceof AutoStashConflict || (gitDir && (await detectRepoOperation(gitDir, 0))?.type === 'rebase')) {
+        this.rebase = undefined;
+        this.postMessage({ type: 'rebasePlan', plan: null });
+      }
+      void vscode.window.showErrorMessage(`GitSlate: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      this.rewriteBusy = false;
+      this.postMessage({ type: 'rebaseBusy', busy: false });
+      if (refresh) {
+        await this.store.refreshRepo(repo.id);
+        if (this.activeRepoId === repo.id) await this.reloadAll(true);
+      }
+    }
+  }
+
   private async handleMessage(msg: LogWebviewMessage): Promise<void> {
     const repo = this.getActiveRepo();
 
     switch (msg.type) {
+      case 'openReference': {
+        const root = repo?.root;
+        if (root) await openReference(root, msg.reference);
+        return;
+      }
+
       case 'ready':
         if (this.commits.length === 0 && !this.loading) {
           await this.reloadAll(true);
@@ -410,12 +561,28 @@ export class GitLogPanelManager implements vscode.Disposable {
         return;
 
       case 'selectRepo':
-        this.detailAbort?.abort();
         this.activeRepoId = msg.repoId;
         this.filter = { ...DEFAULT_FILTER };
         this.highlightHash = undefined;
         await this.reloadAll(true);
         return;
+
+      case 'pickExcludedBranches': {
+        const options = [...this.refs.localBranches, ...this.refs.remoteBranches]
+          .filter((b) => !b.isCurrent)
+          .map((b) => ({
+            label: b.name, fullName: b.fullName, description: b.isRemote ? '远程' : '本地',
+            picked: this.filter.excludedRefs?.includes(b.fullName),
+          }));
+        const selected = await vscode.window.showQuickPick(options, {
+          title: '从全部分支中排除…', canPickMany: true,
+          placeHolder: '仅隐藏这些分支独有的历史，仍保留其他引用可达的提交',
+        });
+        if (!selected || repo?.id !== this.activeRepoId) return;
+        this.filter = { ...this.filter, branch: '', excludedRefs: selected.map((b) => b.fullName) };
+        await this.reloadAll(false);
+        return;
+      }
 
       case 'setFilter':
         this.filter = msg.filter;
@@ -436,6 +603,41 @@ export class GitLogPanelManager implements vscode.Disposable {
     if (!repo) return;
 
     switch (msg.type) {
+      case 'recoverHistory':
+        if (msg.repoId !== repo.id) return;
+        await vscode.commands.executeCommand('gitslate.recoverHistory', repo.id);
+        if (this.activeRepoId === repo.id) await this.reloadAll(true);
+        break;
+
+      case 'pickFile':
+      case 'exportCommit': {
+        if (msg.repoId !== repo.id) return;
+        const row = this.commits.find((c) => c.hash === msg.hash);
+        if (!row) return;
+        try {
+          if (msg.type === 'pickFile') {
+            const patch = await fileCommitPatch(repo.root, row.hash, msg.path);
+            if (await confirmPatch(repo.root, patch, row.hash)) {
+              await this.store.refreshRepo(repo.id);
+              this.postToast('info', `已拣选并暂存 ${msg.path}`);
+            }
+          } else {
+            const range = await selectedRange(repo.root, [row]);
+            await savePatch(repo.root, await treePatch(repo.root, range), row.shortHash);
+          }
+        } catch (error) {
+          void vscode.window.showErrorMessage(`GitSlate: ${error instanceof Error ? error.message : String(error)}`);
+        }
+        break;
+      }
+
+      case 'batch':
+      case 'createFixup':
+      case 'prepareRebase':
+      case 'applyRebase':
+        await this.editHistory(repo, msg);
+        break;
+
       case 'selectCommit':
         await this.loadDetail(repo.root, msg.hash);
         break;

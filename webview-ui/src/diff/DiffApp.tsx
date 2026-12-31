@@ -11,7 +11,7 @@ import type {
 } from '../../../src/shared/protocol';
 import { getVsCodeApi } from '../common/vscodeApi';
 import { FileIcon } from '../common/fileIcons';
-import { computeWordDiff } from './wordDiff';
+import { computeWordDiff } from '../../../src/shared/wordDiff';
 import {
   highlightHunkLines,
   mergeSyntaxAndWordDiff,
@@ -146,11 +146,19 @@ function readSavedTocWidth(): number {
   return DEFAULT_TOC_WIDTH;
 }
 
+const narrowEditor = '(max-width: 619px)';
+
 export function DiffApp() {
   const [payload, setPayload] = useState<CombinedDiffPayload | null>(null);
   const [layout, setLayout] = useState<DiffLayoutMode>('unified');
   const [viewScope, setViewScope] = useState<ViewScopeMode>('single');
-  const [showToc, setShowToc] = useState(true);
+  const [showToc, setShowToc] = useState(() => !window.matchMedia(narrowEditor).matches);
+  useEffect(() => {
+    const query = window.matchMedia(narrowEditor);
+    const resize = () => setShowToc(!query.matches);
+    query.addEventListener('change', resize);
+    return () => query.removeEventListener('change', resize);
+  }, []);
   const [tocWidth, setTocWidth] = useState<number>(readSavedTocWidth);
   const [resizingToc, setResizingToc] = useState(false);
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
@@ -368,15 +376,24 @@ export function DiffApp() {
           layoutInitialized.current = true;
         }
 
+        const previous = payloadRef.current;
+        const sameDiff = previous?.repoRoot === nextPayload.repoRoot &&
+          previous.mode === nextPayload.mode &&
+          previous.commitHash === nextPayload.commitHash &&
+          previous.compareToHash === nextPayload.compareToHash;
+        let keepScroll = false;
         let nextIdx = 0;
         if (nextPayload.focusPath) {
           const found = nextPayload.files.findIndex((f) => f.path === nextPayload.focusPath);
           if (found !== -1) nextIdx = found;
-        } else if (activeKeyRef.current) {
+        } else if (sameDiff && activeKeyRef.current) {
           const found = nextPayload.files.findIndex(
             (f) => `${f.staged ? 'S' : 'W'}:${f.path}` === activeKeyRef.current,
           );
-          if (found !== -1) nextIdx = found;
+          if (found !== -1) {
+            nextIdx = found;
+            keepScroll = true;
+          }
         }
 
         if (nextPayload.files.length > 0) {
@@ -389,7 +406,7 @@ export function DiffApp() {
 
         if (nextPayload.focusPath && nextPayload.files.length) {
           jumpToFileIndex(nextIdx, nextPayload.files);
-        } else if (viewScopeRef.current === 'single' && scrollRef.current) {
+        } else if (!keepScroll && scrollRef.current) {
           scrollRef.current.scrollTop = 0;
         }
       } else if (msg.type === 'file') {
@@ -643,7 +660,7 @@ export function DiffApp() {
             />
           )}
           <FileIcon path={file.path} />
-          <span class="wg-diff-file-path">
+          <span class="wg-diff-file-path" title={file.path}>
             {file.origPath ? `${file.origPath} → ${file.path}` : file.path}
           </span>
           {isWorkingMode && (
@@ -911,7 +928,7 @@ export function DiffApp() {
         <div class="wg-diff-body">
           {showToc && (
             <>
-              <div class="wg-diff-toc" style={{ width: `${tocWidth}px` }}>
+              <div class="wg-diff-toc" style={{ width: tocWidth }}>
                 {payload.files.map((file, idx) => {
                   const slash = file.path.lastIndexOf('/');
                   const fileName = slash === -1 ? file.path : file.path.slice(slash + 1);
@@ -924,7 +941,10 @@ export function DiffApp() {
                       }}
                       class={`wg-toc-item ${safeIndex === idx ? 'active' : ''}`}
                       title={file.path}
-                      onClick={() => jumpToFileIndex(idx, payload.files)}
+                      onClick={() => {
+                        jumpToFileIndex(idx, payload.files);
+                        if (window.matchMedia(narrowEditor).matches) setShowToc(false);
+                      }}
                     >
                       <FileIcon path={file.path} />
                       <div class="wg-toc-main">

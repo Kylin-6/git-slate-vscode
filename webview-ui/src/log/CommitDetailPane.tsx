@@ -1,8 +1,10 @@
+import { References } from '../common/References';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import type {
   CommitChangedFile,
   CommitDetail,
   FileChange,
+  GitLogCommitRow,
   GitLogRefBadge,
   RangeCompareDetail,
 } from '../../../src/shared/protocol';
@@ -129,23 +131,27 @@ export function mergeRefBadges(refs: GitLogRefBadge[]): Array<GitLogRefBadge & {
 
 export function CommitDetailPane({
   mode,
+  summary,
   commitDetail,
   rangeDetail,
   uncommittedFiles,
   filesFocused,
   onCopyText,
   onJumpCommit,
+  onPickFile,
   onOpenCommitDiff,
   onOpenRangeDiff,
   onOpenWorkingDiff,
 }: {
   mode: 'uncommitted' | 'commit' | 'range' | 'empty';
+  summary?: GitLogCommitRow;
   commitDetail: CommitDetail | null;
   rangeDetail: RangeCompareDetail | null;
   uncommittedFiles: FileChange[];
   filesFocused: boolean;
   onCopyText: (text: string) => void;
   onJumpCommit: (hash: string) => void;
+  onPickFile: (hash: string, path: string) => void;
   onOpenCommitDiff: (hash: string, focusPath?: string) => void;
   onOpenRangeDiff: (fromHash: string, toHash?: string, focusPath?: string) => void;
   onOpenWorkingDiff: (focusPath?: string) => void;
@@ -203,6 +209,12 @@ export function CommitDetailPane({
           <span class="wg-file-name">{name}</span>
           {!compact && dir && <span class="wg-file-dir">{dir}</span>}
         </div>
+        {mode === 'commit' && commitDetail && commitDetail.parents.length < 2 && (
+          <button class="wg-icon-btn wg-pick-file" title="拣选此文件的改动并暂存…"
+            onClick={(e) => { e.stopPropagation(); onPickFile(commitDetail.hash, file.path); }}>
+            <i class="codicon codicon-git-pull-request-go-to-changes" />
+          </button>
+        )}
         <DiffStatBlocks
           additions={file.additions}
           deletions={file.deletions}
@@ -330,22 +342,24 @@ export function CommitDetailPane({
     );
   }
 
-  if (!commitDetail) {
+  const commit = commitDetail ?? summary;
+  if (!commit) {
     return (
       <div class="wg-log-right">
-        <div class="wg-empty">正在加载提交详情...</div>
+        <div class="wg-empty wg-detail-loading">{mode === 'range' ? '正在比较提交…' : '正在加载提交详情…'}</div>
         {footer}
       </div>
     );
   }
 
-  const bodyLines = commitDetail.body ? commitDetail.body.split(/\r?\n/) : [];
+  const body = commitDetail?.body ?? '';
+  const bodyLines = body.split(/\r?\n/);
   const collapseThreshold = 6;
   const shouldFold = !bodyExpanded && bodyLines.length > collapseThreshold;
   const shownBody = shouldFold
     ? bodyLines.slice(0, collapseThreshold).join('\n')
-    : commitDetail.body;
-  const mergedRefs = mergeRefBadges(commitDetail.refs);
+    : body;
+  const mergedRefs = mergeRefBadges(commit.refs);
 
   return (
     <div class="wg-log-right">
@@ -354,10 +368,10 @@ export function CommitDetailPane({
           <span class="wg-detail-label">提交</span>
           <button
             class="wg-hash-pill"
-            title={`点击复制完整提交号 (${commitDetail.hash})`}
-            onClick={() => onCopyText(commitDetail.hash)}
+            title={`点击复制完整提交号 (${commit.hash})`}
+            onClick={() => onCopyText(commit.hash)}
           >
-            <span class="wg-detail-hash-accent">{commitDetail.shortHash}</span>
+            <span class="wg-detail-hash-accent">{commit.shortHash}</span>
             <i class="codicon codicon-copy" />
           </button>
         </div>
@@ -365,7 +379,7 @@ export function CommitDetailPane({
           <button
             class="wg-icon-btn"
             title="查看此次提交的全部合并差异"
-            onClick={() => onOpenCommitDiff(commitDetail.hash)}
+            onClick={() => onOpenCommitDiff(commit.hash)}
           >
             <i class="codicon codicon-diff-multiple" />
           </button>
@@ -374,10 +388,10 @@ export function CommitDetailPane({
 
       <div class="wg-detail-scroll">
         <div class="wg-detail-info">
-          <div class="wg-detail-subject">{commitDetail.subject}</div>
-          {commitDetail.body && (
+          <div class="wg-detail-subject"><References text={commit.subject} /></div>
+          {body && (
             <div class="wg-detail-body-wrap">
-              <pre class="wg-detail-body">{shownBody}</pre>
+              <pre class="wg-detail-body"><References text={shownBody} /></pre>
               {bodyLines.length > collapseThreshold && (
                 <button class="wg-link-btn" onClick={() => setBodyExpanded((v) => !v)}>
                   {bodyExpanded
@@ -410,26 +424,28 @@ export function CommitDetailPane({
             <div class="wg-detail-author-line">
               <span
                 class="wg-avatar-sm"
-                style={{ backgroundColor: `hsl(${avatarHue(commitDetail.author)}, 52%, 44%)` }}
+                style={{ backgroundColor: `hsl(${avatarHue(commit.author)}, 52%, 44%)` }}
               >
-                {avatarInitial(commitDetail.author)}
+                {avatarInitial(commit.author)}
               </span>
-              <span class="wg-detail-author-name-flat">{commitDetail.author}</span>
-              {commitDetail.authorMail && (
-                <span class="wg-detail-author-mail-flat">{commitDetail.authorMail}</span>
+              <span class="wg-detail-author-name-flat">{commit.author}</span>
+              {commit.authorMail && (
+                <span class="wg-detail-author-mail-flat">{commit.authorMail}</span>
               )}
             </div>
 
             <div class="wg-detail-time-line">
-              <span>{commitDetail.exactTime}</span>
-              <span class="wg-detail-time-rel">{commitDetail.relativeTime}</span>
+              <span>{commitDetail?.exactTime ?? commit.relativeTime}</span>
+              {commitDetail && !commitDetail.exactTime.endsWith(commit.relativeTime) && (
+                <span class="wg-detail-time-rel">{commit.relativeTime}</span>
+              )}
             </div>
 
-            {commitDetail.parents.length > 0 && (
+            {commit.parents.length > 0 && (
               <div class="wg-detail-kv">
                 <span class="wg-detail-k">父提交</span>
                 <span class="wg-detail-v">
-                  {commitDetail.parents.map((p) => (
+                  {commit.parents.map((p) => (
                     <button
                       key={p}
                       class="wg-parent-link"
@@ -443,7 +459,7 @@ export function CommitDetailPane({
               </div>
             )}
 
-            {commitDetail.containingBranches.length > 0 && (
+            {commitDetail && commitDetail.containingBranches.length > 0 && (
               <div class="wg-detail-kv">
                 <span class="wg-detail-k">所在分支</span>
                 <span
@@ -460,26 +476,29 @@ export function CommitDetailPane({
           </div>
         </div>
 
-        {/* Full file list right below metadata (like Winc) */}
-        <div class={`wg-detail-files-section ${filesFocused ? 'focused' : ''}`}>
-          <div class="wg-detail-files-bar">
-            <span>
-              更改了 {commitDetail.files.length} 个文件{' '}
-              <span class="wg-stat-add">+{commitDetail.totalAdditions}</span>{' '}
-              <span class="wg-stat-del">-{commitDetail.totalDeletions}</span>
-            </span>
-            <button
-              class="wg-icon-btn"
-              title={treeView ? '切换为平铺列表' : '切换为目录树'}
-              onClick={() => setTreeView((v) => !v)}
-            >
-              <i class={`codicon ${treeView ? 'codicon-list-tree' : 'codicon-list-flat'}`} />
-            </button>
+        {commitDetail ? (
+          <div class={`wg-detail-files-section ${filesFocused ? 'focused' : ''}`}>
+            <div class="wg-detail-files-bar">
+              <span>
+                更改了 {commitDetail.files.length} 个文件{' '}
+                <span class="wg-stat-add">+{commitDetail.totalAdditions}</span>{' '}
+                <span class="wg-stat-del">-{commitDetail.totalDeletions}</span>
+              </span>
+              <button
+                class="wg-icon-btn"
+                title={treeView ? '切换为平铺列表' : '切换为目录树'}
+                onClick={() => setTreeView((v) => !v)}
+              >
+                <i class={`codicon ${treeView ? 'codicon-list-tree' : 'codicon-list-flat'}`} />
+              </button>
+            </div>
+            <div class="wg-detail-files-list">
+              {treeView ? renderTree(fileTree, 0) : filesForList.map((f) => renderFileItem(f))}
+            </div>
           </div>
-          <div class="wg-detail-files-list">
-            {treeView ? renderTree(fileTree, 0) : filesForList.map((f) => renderFileItem(f))}
-          </div>
-        </div>
+        ) : (
+          <div class="wg-empty wg-detail-loading">正在加载改动文件…</div>
+        )}
       </div>
 
       {footer}

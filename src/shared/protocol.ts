@@ -1,3 +1,4 @@
+import type { RebasePlan, RebaseStep } from './rebase.js';
 import type { BranchColorThemeId } from './branchThemes.js';
 import type {
   DiffScopeMode,
@@ -65,7 +66,16 @@ export interface RepoOperationState {
   conflictCount: number;
 }
 
+export interface SubmoduleInfo {
+  path: string;
+  expected: string;
+  current?: string;
+  dirty: boolean;
+  conflicted: boolean;
+}
+
 export interface RepoStatusSnapshot {
+  hasSubmodules?: boolean;
   repoId: string;
   repoRoot: string;
   repoName: string;
@@ -96,7 +106,41 @@ export interface SidebarVisibilityConfig {
   inspectTab: boolean;
 }
 
+export interface Shelf {
+  ref: string;
+  from: string;
+  to: string;
+  name: string;
+  timestamp: number;
+}
+
+export interface SplitFile {
+  path: string;
+  hunks: { key: string; listId: string; selected: boolean }[];
+}
+
+export interface SidebarHunk {
+  key: string;
+  id: string;
+  staged: boolean;
+  start: number;
+  summary: string;
+  lines: string[];
+  truncated: boolean;
+}
+
+export interface ChangeList {
+  id: string;
+  name: string;
+  paths: string[];
+}
+
 export interface CommitSidebarState {
+  wrapColumn: number;
+  autolinks: string[];
+  lists: ChangeList[];
+  splitFiles: SplitFile[];
+  activeListId: string;
   repos: RepoSummary[];
   activeRepoId: string | null;
   snapshot: RepoStatusSnapshot | null;
@@ -115,16 +159,25 @@ export interface CommitSidebarState {
 }
 
 export type CommitWebviewMessage =
+  | { type: 'openReference'; reference: string }
   | { type: 'ready' }
   | { type: 'refresh' }
   | { type: 'selectRepo'; repoId: string }
   | { type: 'setCommitMode'; mode: CommitMode }
   | { type: 'setViewMode'; mode: FileViewMode }
-  | { type: 'toggleSelect'; paths: string[]; selected: boolean }
+  | { type: 'moveHunk'; repoId: string; path: string; listId: string; id: string }
+  | { type: 'readHunks'; repoId: string; path: string; staged?: boolean; request: number }
+  | { type: 'hunk'; repoId: string; path: string; staged: boolean; id: string; action: 'stage' | 'unstage' | 'discard' | 'shelve' | 'export' }
+  | { type: 'submodules'; repoId: string; action: 'list' | 'add' | 'manage'; path?: string }
+  | { type: 'readShelves'; repoId: string }
+  | { type: 'shelf'; repoId: string; ref: string; action: 'show' | 'compare' | 'restore' | 'drop' | 'export' }
+  | { type: 'importPatch' }
+  | { type: 'changeList'; repoId: string; action: 'create' | 'rename' | 'remove' | 'activate' | 'move' | 'stash' | 'export' | 'shelve'; listId?: string; paths?: string[] }
+  | { type: 'toggleSelect'; repoId: string; listId: string; paths: string[]; selected: boolean }
   | { type: 'setSelectedPaths'; paths: string[] }
-  | { type: 'updateDraft'; message: string }
-  | { type: 'setAmend'; amend: boolean }
-  | { type: 'commit'; message: string; push: boolean; amend: boolean; paths: string[] }
+  | { type: 'updateDraft'; repoId: string; listId: string; message: string }
+  | { type: 'setAmend'; repoId: string; listId: string; amend: boolean }
+  | { type: 'commit'; repoId: string; listId: string; headOid: string | null; branch: string | null; mode: CommitMode; message: string; push: boolean; amend: boolean; paths: string[] }
   | { type: 'undoLastCommit' }
   | { type: 'syncAction'; action: 'publish' | 'push' | 'pull' | 'fetch' }
   | { type: 'stagePaths'; paths: string[] }
@@ -136,6 +189,7 @@ export type CommitWebviewMessage =
   | { type: 'openCommitDiff'; hash: string }
   | { type: 'openGitLog'; pathFilter?: string; branchFilter?: string }
   | { type: 'openFileHistory'; path: string }
+  | { type: 'cleanupBranches' }
   | { type: 'switchBranchQuickPick' }
   | { type: 'branchCheckout'; name: string; isRemote?: boolean }
   | { type: 'branchCreate'; fromRef?: string }
@@ -183,6 +237,9 @@ export type CommitWebviewMessage =
   | { type: 'inspectOpenFile'; path: string };
 
 export type ExtToCommitWebviewMessage =
+  | { type: 'hunks'; request: number; hunks: SidebarHunk[]; error?: string }
+  | { type: 'submodules'; repoId: string; modules: SubmoduleInfo[]; error?: string }
+  | { type: 'shelves'; repoId: string; shelves: Shelf[]; reveal?: boolean }
   | { type: 'state'; state: CommitSidebarState }
   | { type: 'inspectPatch'; changes: Partial<InspectSidebarState> }
   | { type: 'switchTab'; tab: SidebarTab }
@@ -259,6 +316,7 @@ export type ExtToDiffWebviewMessage =
 export type DateFilterPreset = 'all' | 'today' | '7d' | '30d' | '1y';
 
 export interface GitLogFilter {
+  excludedRefs?: string[];
   search: string;
   branch: string; // '' = all branches
   author: string; // '' = all authors
@@ -369,6 +427,7 @@ export interface RangeCompareDetail {
 }
 
 export interface GitLogPanelState {
+  autolinks: string[];
   repos: RepoSummary[];
   activeRepoId: string | null;
   repoRoot: string | null;
@@ -389,10 +448,21 @@ export interface GitLogPanelState {
 
 export type ResetMode = 'soft' | 'mixed' | 'hard';
 
+export type BatchAction = 'cherry-pick' | 'revert' | 'squash' | 'diff' | 'export' | 'messages' | 'hashes';
+
 export type LogWebviewMessage =
+  | { type: 'pickFile'; repoId: string; hash: string; path: string }
+  | { type: 'exportCommit'; repoId: string; hash: string }
+  | { type: 'batch'; repoId: string; action: BatchAction; hashes: string[] }
+  | { type: 'prepareRebase'; repoId: string; hash: string; reword?: boolean }
+  | { type: 'applyRebase'; repoId: string; steps: RebaseStep[] }
+  | { type: 'createFixup'; repoId: string; hash: string }
+  | { type: 'openReference'; reference: string }
   | { type: 'ready' }
   | { type: 'refresh' }
   | { type: 'selectRepo'; repoId: string }
+  | { type: 'recoverHistory'; repoId: string }
+  | { type: 'pickExcludedBranches' }
   | { type: 'setFilter'; filter: GitLogFilter }
   | { type: 'loadMore' }
   | { type: 'selectCommit'; hash: string }
@@ -413,6 +483,8 @@ export type LogWebviewMessage =
   | { type: 'copyText'; text: string };
 
 export type ExtToLogWebviewMessage =
+  | { type: 'rebasePlan'; plan: RebasePlan | null }
+  | { type: 'rebaseBusy'; busy: boolean }
   | { type: 'totalCount'; count: number }
   | { type: 'state'; state: GitLogPanelState }
   | { type: 'commitDetail'; detail: CommitDetail }

@@ -278,6 +278,10 @@ button:disabled {
 }
 
 .wg-busy-bar {
+  position: relative;
+  z-index: 1;
+  pointer-events: none;
+  margin-bottom: -2px;
   height: 2px;
   width: 100%;
   flex-shrink: 0;
@@ -288,7 +292,8 @@ button:disabled {
     transparent
   );
   background-size: 50% 100%;
-  animation: wg-busy 1s linear infinite;
+  background-repeat: no-repeat;
+  animation: wg-busy 1s linear 240ms infinite backwards;
 }
 
 @keyframes wg-busy {
@@ -300,7 +305,17 @@ button:disabled {
   }
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .wg-busy-bar {
+    animation: none;
+    background: var(--vscode-progressBar-background, var(--wg-accent));
+  }
+}
+
 .wg-menu-popover {
+  max-height: calc(100vh - 8px);
+  max-width: calc(100vw - 8px);
+  overflow-y: auto;
   position: fixed;
   z-index: 1000;
   min-width: 172px;
@@ -649,3 +664,13 @@ button:disabled {
 ::-webkit-scrollbar-thumb:active {
   background: var(--vscode-scrollbarSlider-activeBackground, var(--vscode-scrollbarSlider-hoverBackground));
 }
+
+.wg-reference {
+  padding: 0;
+  color: var(--wg-accent);
+  font: inherit;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.wg-reference:hover { text-decoration: underline; }

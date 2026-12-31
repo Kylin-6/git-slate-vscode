@@ -1,9 +1,9 @@
 import * as fs from 'node:fs/promises';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import * as crypto from 'node:crypto';
 import type { GitStashItem, LastCommitInfo } from '../shared/protocol.js';
 import type { PullStrategy } from '../shared/settings.js';
+import { checkRebaseRestore, detectRepoOperation } from './conflict.js';
 import { runGit } from './runner.js';
 import { formatRelativeChineseTime } from './timeFormat.js';
 
@@ -42,6 +42,67 @@ async function revParseOrNull(repoRoot: string, ref: string): Promise<string | n
   return res.exitCode === 0 ? res.stdout.trim() : null;
 }
 
+interface CommitHead {
+  headOid: string | null;
+  branch: string | null;
+}
+
+export async function checkCommitHead(cwd: string, expected?: CommitHead): Promise<CommitHead> {
+  const [headOid, ref] = await Promise.all([
+    revParseOrNull(cwd, 'HEAD'),
+    runGit(['symbolic-ref', '-q', 'HEAD'], { cwd, allowNonZeroExit: true }),
+  ]);
+  const branch = ref.exitCode ? null : ref.stdout.trim().replace(/^refs\/heads\//, '');
+  if (expected && (expected.headOid !== headOid || expected.branch !== branch)) {
+    throw new Error('分支或 HEAD 已改变，请刷新后核对提交范围');
+  }
+  return { headOid, branch };
+}
+
+export async function withTemporaryIndex<T>(
+  action: (env: NodeJS.ProcessEnv) => Promise<T>,
+): Promise<T> {
+  const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'gitslate-idx-'));
+  try {
+    return await action({ GIT_INDEX_FILE: path.join(tmp, 'index'), GIT_LITERAL_PATHSPECS: '1' });
+  } finally {
+    await fs.rm(tmp, { recursive: true, force: true });
+  }
+}
+
+export interface PartialFile {
+  path: string;
+  patch: Buffer;
+}
+
+// A literal Git pathspec for a directory still selects every file below it.
+async function checkFilePaths(cwd: string, paths: string[], env: NodeJS.ProcessEnv): Promise<void> {
+  const names = await runGit(['ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', ...paths], { cwd, env });
+  const allowed = new Set(paths);
+  if (names.stdout.split('\0').some((name) => name && !allowed.has(name))) {
+    throw new Error('所选文件路径已变成目录，请刷新工作区后重试');
+  }
+}
+
+export async function stageSelection(
+  cwd: string, env: NodeJS.ProcessEnv, paths: string[], partial: PartialFile[],
+): Promise<void> {
+  if (paths.length) {
+    await checkFilePaths(cwd, paths, env);
+    await runGit(['add', '-A', '--', ...paths], { cwd, env });
+  }
+  if (partial.length) {
+    const files = partial.map((p) => p.path);
+    const staged = await runGit(['--literal-pathspecs', 'diff', '--cached', '--quiet', '--', ...files], {
+      cwd, allowNonZeroExit: true,
+    });
+    if (staged.exitCode) throw new Error('拆分的文件存在暂存改动，请先取消暂存');
+    await runGit(['apply', '--cached', '--whitespace=nowarn', '-'], {
+      cwd, env, stdin: Buffer.concat(partial.map((p) => p.patch)),
+    });
+  }
+}
+
 /**
  * Commit ONLY the selected paths using an isolated temporary GIT_INDEX_FILE,
  * leaving the user's real Git index (staged changes for unselected files) completely intact.
@@ -51,40 +112,46 @@ export async function commitSelectedPaths(
   options: {
     message: string;
     paths: string[];
+    partial?: PartialFile[];
     amend?: boolean;
+    expected?: CommitHead;
   },
 ): Promise<string> {
   const message = options.message.trim();
   if (!message) {
     throw new Error('提交信息不能为空');
   }
-  const uniquePaths = Array.from(new Set(options.paths.filter(Boolean)));
+  const paths = Array.from(new Set(options.paths.filter(Boolean)));
+  const partial = options.partial ?? [];
+  const uniquePaths = [...paths, ...partial.map((p) => p.path)];
   if (uniquePaths.length === 0 && !options.amend) {
     throw new Error('请至少勾选一个文件');
   }
 
-  const tmpIndex = path.join(
-    os.tmpdir(),
-    `gitslate-idx-${process.pid}-${crypto.randomBytes(6).toString('hex')}`,
-  );
-
-  try {
-    const headOid = await revParseOrNull(repoRoot, 'HEAD');
-    const env = { GIT_INDEX_FILE: tmpIndex };
+  return withTemporaryIndex(async (env) => {
+    const [head, gitDir, unmerged] = await Promise.all([
+      checkCommitHead(repoRoot, options.expected),
+      runGit(['rev-parse', '--absolute-git-dir'], { cwd: repoRoot }),
+      runGit(['ls-files', '--unmerged', '-z'], { cwd: repoRoot }),
+    ]);
+    // commit-tree does not handle merge parents or the sequencer like git commit does.
+    const operation = await detectRepoOperation(gitDir.stdout.trim(), 0);
+    if (operation) throw new Error(`${operation.label}，请先使用操作栏继续或中止`);
+    if (unmerged.stdout) throw new Error('请先解决冲突再按列表提交');
+    const { headOid, branch } = head;
+    if (options.amend && !headOid) throw new Error('当前仓库还没有可修改的提交');
 
     if (headOid) {
       await runGit(['read-tree', headOid], { cwd: repoRoot, env });
     }
 
-    if (uniquePaths.length > 0) {
-      await runGit(['add', '-A', '--', ...uniquePaths], { cwd: repoRoot, env });
-    }
+    await stageSelection(repoRoot, env, paths, partial);
 
     const treeRes = await runGit(['write-tree'], { cwd: repoRoot, env });
     const treeHash = treeRes.stdout.trim();
 
     if (headOid && !options.amend) {
-      const headTree = await revParseOrNull(repoRoot, 'HEAD^{tree}');
+      const headTree = await revParseOrNull(repoRoot, `${headOid}^{tree}`);
       if (headTree === treeHash) {
         throw new Error('所选文件相对于 HEAD 没有实际改动');
       }
@@ -110,19 +177,17 @@ export async function commitSelectedPaths(
     });
     const newCommitHash = commitRes.stdout.trim();
 
-    const symRefRes = await runGit(['symbolic-ref', '-q', 'HEAD'], {
-      cwd: repoRoot,
-      allowNonZeroExit: true,
-    });
+    await checkCommitHead(repoRoot, head);
     const reflogMsg = `${options.amend ? 'commit (amend)' : 'commit'}: ${message.split(/\r?\n/)[0]}`;
 
-    if (symRefRes.exitCode === 0 && symRefRes.stdout.trim()) {
-      const branchRef = symRefRes.stdout.trim();
-      await runGit(['update-ref', '-m', reflogMsg, branchRef, newCommitHash], {
+    const previous = headOid ?? '0'.repeat(newCommitHash.length);
+    if (branch) {
+      const branchRef = `refs/heads/${branch}`;
+      await runGit(['update-ref', '-m', reflogMsg, branchRef, newCommitHash, previous], {
         cwd: repoRoot,
       });
     } else {
-      await runGit(['update-ref', '--no-deref', '-m', reflogMsg, 'HEAD', newCommitHash], {
+      await runGit(['update-ref', '--no-deref', '-m', reflogMsg, 'HEAD', newCommitHash, previous], {
         cwd: repoRoot,
       });
     }
@@ -130,21 +195,18 @@ export async function commitSelectedPaths(
     // Sync ONLY the committed paths in the real index so they match the new HEAD,
     // without touching any other staged files in the real index.
     if (uniquePaths.length > 0) {
-      await runGit(['reset', '-q', 'HEAD', '--', ...uniquePaths], {
+      await runGit(['--literal-pathspecs', 'reset', '-q', newCommitHash, '--', ...uniquePaths], {
         cwd: repoRoot,
-        allowNonZeroExit: true,
       });
     }
 
     return newCommitHash;
-  } finally {
-    await fs.rm(tmpIndex, { force: true }).catch(() => {});
-  }
+  });
 }
 
 export async function commitStaged(
   repoRoot: string,
-  options: { message: string; amend?: boolean },
+  options: { message: string; amend?: boolean; expected?: CommitHead },
 ): Promise<string> {
   const message = options.message.trim();
   if (!message) {
@@ -154,6 +216,7 @@ export async function commitStaged(
   if (options.amend) {
     args.push('--amend');
   }
+  if (options.expected) await checkCommitHead(repoRoot, options.expected);
   await runGit(args, { cwd: repoRoot, stdin: `${message}\n` });
   const head = await revParseOrNull(repoRoot, 'HEAD');
   return head ?? '';
@@ -296,8 +359,9 @@ export async function mergeBranch(repoRoot: string, branchName: string): Promise
   await runGit(['merge', branchName], { cwd: repoRoot });
 }
 
-export async function rebaseOntoBranch(repoRoot: string, branchName: string): Promise<void> {
-  await runGit(['rebase', branchName], { cwd: repoRoot });
+export async function rebaseOntoBranch(repoRoot: string, branchName: string, autoStash = false): Promise<void> {
+  await runGit(['rebase', autoStash ? '--autostash' : '--no-autostash', '--', branchName], { cwd: repoRoot });
+  if (autoStash) await checkRebaseRestore(repoRoot);
 }
 
 export async function createBranchAt(
@@ -371,14 +435,55 @@ export async function listStashes(
 
 export async function stashPush(
   repoRoot: string,
-  options: { message?: string; includeUntracked?: boolean } = {},
+  options: { message?: string; includeUntracked?: boolean; paths?: string[]; partial?: PartialFile[] } = {},
 ): Promise<void> {
   const args = ['stash', 'push'];
+  const partial = options.partial ?? [];
+  if (partial.length) {
+    const paths = options.paths ?? [];
+    const all = [...paths, ...partial.map((p) => p.path)];
+    const check = await runGit(['--literal-pathspecs', 'diff', '--cached', '--quiet', '--', ...all], {
+      cwd: repoRoot, allowNonZeroExit: true,
+    });
+    if (check.exitCode) throw new Error('列表含拆分文件，请先取消所选文件的暂存');
+    await withTemporaryIndex(async (env) => {
+      await runGit(['read-tree', 'HEAD'], { cwd: repoRoot, env });
+      await stageSelection(repoRoot, env, paths, partial);
+      await runGit(['stash', 'push', '--staged', '-m', options.message?.trim() || 'GitSlate'], {
+        cwd: repoRoot, env,
+      });
+    });
+    return;
+  }
   if (options.includeUntracked) {
     args.push('-u');
   }
   if (options.message?.trim()) {
     args.push('-m', options.message.trim());
+  }
+  if (options.paths) {
+    const paths = new Set(options.paths.filter(Boolean));
+    if (!paths.size) throw new Error('列表中没有可贮藏的文件');
+    // A normal path-limited stash still captures the entire index in its second parent.
+    await withTemporaryIndex(async (env) => {
+      const cwd = repoRoot;
+      const head = (await runGit(['rev-parse', '--verify', 'HEAD'], { cwd })).stdout.trim();
+      const index = (await runGit(['write-tree'], { cwd })).stdout.trim();
+      const staged = await runGit(['diff', '--no-renames', '--name-only', '-z', head, index], { cwd });
+      const other = staged.stdout.split('\0').filter((p) => p && !paths.has(p));
+      await runGit(['read-tree', index], { cwd, env });
+      if (other.length) {
+        await runGit(['reset', '-q', head, '--pathspec-from-file=-', '--pathspec-file-nul'], {
+          cwd, env, stdin: other.join('\0') + '\0',
+        });
+      }
+      await checkFilePaths(cwd, [...paths], env);
+      const before = await revParseOrNull(cwd, 'refs/stash');
+      await runGit([...args, '--', ...paths], { cwd, env });
+      if (await revParseOrNull(cwd, 'refs/stash') === before) throw new Error('所选文件没有可贮藏的变更');
+      await runGit(['--literal-pathspecs', 'reset', '-q', head, '--', ...paths], { cwd });
+    });
+    return;
   }
   await runGit(args, { cwd: repoRoot });
 }

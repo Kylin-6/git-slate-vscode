@@ -88,6 +88,16 @@ export async function detectRepoOperation(
   return null;
 }
 
+// Rebase can exit successfully even if the final autostash application conflicted.
+export class AutoStashConflict extends Error {}
+
+export async function checkRebaseRestore(cwd: string): Promise<void> {
+  const unmerged = await runGit(['ls-files', '--unmerged', '-z'], { cwd });
+  if (unmerged.stdout) {
+    throw new AutoStashConflict('变基操作已结束，恢复自动贮藏时发生冲突。请处理冲突并检查贮藏副本，不要再次执行变基。');
+  }
+}
+
 export async function runConflictOperation(
   repoRoot: string,
   opType: RepoOperationType,
@@ -113,4 +123,5 @@ export async function runConflictOperation(
     cwd: repoRoot,
     env: { GIT_EDITOR: 'true' },
   });
+  if (opType === 'rebase') await checkRebaseRestore(repoRoot);
 }

@@ -1,6 +1,7 @@
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import type { CombinedDiffPayload, DiffFile, DiffHunk, DiffLine, DisplayStatus } from '../shared/protocol.js';
+import { withTemporaryIndex } from './operations.js';
 import { runGit } from './runner.js';
 
 export function parseUnifiedDiff(raw: string, staged: boolean, maxFileSizeKB?: number): DiffFile[] {
@@ -438,6 +439,7 @@ export async function getRangeCombinedDiff(
   fromHash: string,
   toHash?: string,
   options: {
+    workingPaths?: string[];
     focusPath?: string;
     defaultLayout?: 'unified' | 'split';
     defaultScope?: 'single' | 'all';
@@ -452,11 +454,21 @@ export async function getRangeCombinedDiff(
     ? ['diff', '--no-color', '-U3', ...wsArgs, fromHash, toHash]
     : ['diff', '--no-color', '-U3', ...wsArgs, fromHash];
 
-  const diffRes = await runGit(diffArgs, {
-    cwd: repoRoot,
-    signal: options.signal,
-    allowNonZeroExit: true,
-  });
+  const cwd = repoRoot;
+  const { signal, workingPaths } = options;
+  const diffRes = workingPaths && !toHash
+    ? await withTemporaryIndex(async (env) => {
+      if (!workingPaths.length) return { stdout: '' };
+      // Compare the shelf's files only, even when they are untracked on this branch.
+      const opts = { cwd, signal, env };
+      await runGit(['read-tree', fromHash], opts);
+      const untracked = await runGit(['ls-files', '--others', '-z', '--', ...workingPaths], opts);
+      const allowed = new Set(workingPaths);
+      const added = untracked.stdout.split(' ').filter((p) => allowed.has(p));
+      if (added.length) await runGit(['add', '-N', '-f', '--', ...added], opts);
+      return runGit([...diffArgs, '--no-renames', '--', ...workingPaths], opts);
+    })
+    : await runGit(diffArgs, { cwd, signal, allowNonZeroExit: true });
   const files = parseUnifiedDiff(diffRes.stdout, false, maxFileSizeKB);
 
   let totalAdditions = 0;

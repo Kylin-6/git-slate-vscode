@@ -5,7 +5,6 @@ import {
   formatBlameChineseDate,
   formatBlameIsoDate,
   formatDetailRelativeTime,
-  formatRelativeChineseTime,
 } from '../git/timeFormat.js';
 import { formatInlineBlameText } from '../shared/blameFormat.js';
 import {
@@ -223,7 +222,7 @@ export class InlineBlameController implements vscode.Disposable {
     // Fast path: 0ms O(1) cache lookup
     const cached = this.cache.getCachedFile(filePath);
     if (cached) {
-      this.applyDecoration(editor, lineZeroBased, repo.root, cached.get(lineOneBased));
+      this.applyDecoration(editor, lineZeroBased, cached.get(lineOneBased));
       return;
     }
 
@@ -245,7 +244,6 @@ export class InlineBlameController implements vscode.Disposable {
   private applyDecoration(
     editor: vscode.TextEditor,
     lineZeroBased: number,
-    repoRoot: string,
     info: BlameLineInfo | undefined,
   ): void {
     if (!info) {
@@ -288,12 +286,9 @@ export class InlineBlameController implements vscode.Disposable {
       lineText.range.end.character,
     );
 
-    const hoverMessage = this.buildHoverMarkdown(repoRoot, info);
-
     editor.setDecorations(this.decorationType, [
       {
         range,
-        hoverMessage,
         renderOptions: {
           after: {
             contentText,
@@ -303,39 +298,6 @@ export class InlineBlameController implements vscode.Disposable {
     ]);
   }
 
-  private buildHoverMarkdown(repoRoot: string, info: BlameLineInfo): vscode.MarkdownString {
-    const md = new vscode.MarkdownString(undefined, true);
-    md.isTrusted = true;
-
-    if (info.isUncommitted) {
-      const diffArgs = encodeURIComponent(JSON.stringify([{ repoRoot }]));
-      md.appendMarkdown(`**未提交的更改**\n\n`);
-      md.appendMarkdown(`此行在工作区中已修改，尚未提交。\n\n`);
-      md.appendMarkdown(
-        `[查看合并差异](command:gitslate.openCombinedDiff?${diffArgs})  ·  ` +
-          `[在文件透视中查看](command:gitslate.inspectCurrentFile)`,
-      );
-      return md;
-    }
-
-    const timeStr = formatRelativeChineseTime(info.authorTime);
-    const copyArgs = encodeURIComponent(JSON.stringify([info.hash]));
-    const commitDiffArgs = encodeURIComponent(JSON.stringify([{ repoRoot, hash: info.hash }]));
-    const logArgs = encodeURIComponent(JSON.stringify([{ repoRoot, hash: info.hash }]));
-
-    md.appendMarkdown(`**${escapeMd(info.summary)}**\n\n`);
-    md.appendMarkdown(
-      `\`${info.shortHash}\` · ${escapeMd(info.author)}${info.authorMail ? ` <${escapeMd(info.authorMail)}>` : ''} · ${timeStr}\n\n`,
-    );
-    md.appendMarkdown(
-      `[查看此次提交差异](command:gitslate.openCommitDiff?${commitDiffArgs})  ·  ` +
-        `[在文件透视中查看](command:gitslate.inspectCurrentFile)  ·  ` +
-        `[在 Git 日志中定位](command:gitslate.openGitLog?${logArgs})  ·  ` +
-        `[复制提交号](command:gitslate.copyCommitHash?${copyArgs})`,
-    );
-    return md;
-  }
-
   dispose(): void {
     this.decorationType.dispose();
     this.pending = undefined;
@@ -343,8 +305,4 @@ export class InlineBlameController implements vscode.Disposable {
       d.dispose();
     }
   }
-}
-
-function escapeMd(text: string): string {
-  return text.replace(/[\\`*_{}[\]()#+\-.!|]/g, '\\$&');
 }

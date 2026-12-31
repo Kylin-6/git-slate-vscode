@@ -1,8 +1,19 @@
-import type { DagEdge, DagRowLayout } from '../shared/protocol.js';
+import type { DagEdge, DagRowLayout, GitLogRefBadge } from '../shared/protocol.js';
+
+interface BranchTip {
+  name: string;
+  commitHash: string;
+}
+
+export interface BranchTips {
+  localBranches: BranchTip[];
+  remoteBranches: BranchTip[];
+}
 
 export interface DagInputCommit {
   hash: string;
   parents: string[];
+  refs?: GitLogRefBadge[];
 }
 
 interface ActiveLane {
@@ -10,190 +21,118 @@ interface ActiveLane {
   colorIndex: number;
 }
 
+const PRIMARY = ['main', 'master', 'develop'];
 const PALETTE_SIZE = 8;
 
-/**
- * Pure, deterministic DAG lane layout algorithm.
- * Produces per-row SVG edge instructions (incoming, outgoing, passThrough)
- * so virtualized rows can render independently at O(1) cost.
- */
-export function computeDagLayout(commits: DagInputCommit[]): DagRowLayout[] {
+function branchColor(name: string): number {
+  const primary = PRIMARY.indexOf(name);
+  if (primary >= 0) return primary;
+  let hash = 0;
+  for (const ch of name) hash = (Math.imul(hash, 31) + ch.charCodeAt(0)) | 0;
+  return PRIMARY.length + ((hash >>> 0) % (PALETTE_SIZE - PRIMARY.length));
+}
+
+// Follow first parents only. When two branches share history the higher-priority
+// branch owns the common ancestor and the other lane joins it at that commit.
+function branchTracks(commits: DagInputCommit[], known?: BranchTips) {
+  const byHash = new Map(commits.map((c) => [c.hash, c]));
+  const local = new Map<string, string>();
+  const remote = new Map<string, string>();
+  // A long feature branch can fill the first page before the primary tip appears.
+  for (const b of known?.localBranches ?? []) {
+    if (PRIMARY.includes(b.name)) local.set(b.name, b.commitHash);
+  }
+  for (const b of known?.remoteBranches ?? []) {
+    const name = b.name.replace(/^[^/]+\//, '');
+    if (PRIMARY.includes(name) && (!remote.has(name) || b.name.startsWith('origin/'))) remote.set(name, b.commitHash);
+  }
+  const colors = new Map<string, number>();
+  for (const c of commits) {
+    for (const ref of c.refs ?? []) {
+      if (ref.type !== 'local' && ref.type !== 'remote') continue;
+      const name = ref.type === 'local' ? ref.name : ref.name.replace(/^[^/]+\//, '');
+      if (ref.type === 'local') local.set(name, c.hash);
+      else if (!remote.has(name) || ref.name.startsWith('origin/')) remote.set(name, c.hash);
+      if (!colors.has(c.hash) || ref.type === 'local') colors.set(c.hash, branchColor(name));
+    }
+  }
+
+  const tracks = new Map<string, number>();
+  const tips = new Set<string>();
+  for (const name of PRIMARY) {
+    let hash = local.get(name) ?? remote.get(name);
+    if (!hash || tracks.has(hash)) continue;
+    const lane = tips.size;
+    tips.add(hash);
+    while (hash && !tracks.has(hash)) {
+      tracks.set(hash, lane);
+      colors.set(hash, branchColor(name));
+      hash = byHash.get(hash)?.parents[0];
+    }
+  }
+  return { tracks, tips, colors, byHash };
+}
+
+/** Each row describes its top and bottom edges independently for virtualization. */
+export function computeDagLayout(
+  commits: DagInputCommit[], hideMissingParents = false, known?: BranchTips,
+): DagRowLayout[] {
+  const { tracks, tips, colors, byHash } = branchTracks(commits, known);
   const layouts: DagRowLayout[] = [];
-  let lanes: Array<ActiveLane | null> = [];
-  let nextColor = 0;
-
-  const allocColor = () => {
-    const c = nextColor % PALETTE_SIZE;
-    nextColor += 1;
-    return c;
-  };
-
-  const findFreeLane = (arr: Array<ActiveLane | null>): number => {
-    const idx = arr.indexOf(null);
-    return idx === -1 ? arr.length : idx;
+  let lanes: Array<ActiveLane | undefined> = [];
+  let nextColor = tips.size;
+  const freeLane = (active: typeof lanes) => {
+    let i = tips.size;
+    while (active[i]) i++;
+    return i;
   };
 
   for (const commit of commits) {
-    // 1. Find all existing lanes pointing to this commit
-    const matchingIndices: number[] = [];
-    for (let i = 0; i < lanes.length; i++) {
-      if (lanes[i]?.commitHash === commit.hash) {
-        matchingIndices.push(i);
-      }
-    }
-
-    let commitLane: number;
-    let commitColor: number;
+    const pin = tracks.get(commit.hash);
+    const matching = lanes.findIndex((l) => l?.commitHash === commit.hash);
+    const lane = pin ?? (matching >= 0 ? matching : freeLane(lanes));
+    const colorIndex = colors.get(commit.hash) ?? lanes[matching]?.colorIndex ?? nextColor++ % PALETTE_SIZE;
     const incoming: DagEdge[] = [];
-
-    if (matchingIndices.length > 0) {
-      commitLane = matchingIndices[0];
-      commitColor = lanes[commitLane]!.colorIndex;
-      for (const idx of matchingIndices) {
-        incoming.push({
-          fromLane: idx,
-          toLane: commitLane,
-          colorIndex: lanes[idx]!.colorIndex,
-        });
-      }
-    } else {
-      // Branch tip / disconnected head not yet tracked
-      commitLane = findFreeLane(lanes);
-      commitColor = allocColor();
-      if (commitLane === lanes.length) {
-        lanes.push({ commitHash: commit.hash, colorIndex: commitColor });
-      } else {
-        lanes[commitLane] = { commitHash: commit.hash, colorIndex: commitColor };
-      }
-    }
-
-    // 2. Build next lanes state: start by keeping non-matching active lanes
-    const matchingSet = new Set(matchingIndices);
-    const nextLanes: Array<ActiveLane | null> = [];
-    const passThrough: DagEdge[] = [];
-
-    // First preserve positions of active lanes that are NOT this commit,
-    // compacting empty slots freed by merged duplicate lanes where possible.
-    const surviving: Array<{ oldLane: number; laneObj: ActiveLane }> = [];
-    for (let i = 0; i < lanes.length; i++) {
-      const obj = lanes[i];
-      if (!obj || matchingSet.has(i)) {
-        continue;
-      }
-      surviving.push({ oldLane: i, laneObj: obj });
-    }
-
-    // Reserve commitLane slot for first parent if we have parents
-    const reservedForFirstParent = commit.parents.length > 0;
     const outgoing: DagEdge[] = [];
+    const passThrough: DagEdge[] = [];
+    const next: typeof lanes = [];
+    const parents = hideMissingParents ? commit.parents.filter((p) => byHash.has(p)) : commit.parents;
 
-    // Place surviving lanes, keeping their column if < commitLane or compacting gently
-    // To keep lines straight and readable, keep lane index unless it exceeds compact bound
-    const occupied = new Set<number>();
-    if (reservedForFirstParent) {
-      occupied.add(commitLane);
-    }
-
-    for (const s of surviving) {
-      let targetLane = s.oldLane;
-      // Gently shift left into empty lanes if previous columns were freed
-      while (targetLane > 0 && !occupied.has(targetLane - 1)) {
-        // Only shift left if there is a gap right next to it and it doesn't cross commitLane awkwardly
-        if (targetLane - 1 === commitLane && reservedForFirstParent) {
-          break;
-        }
-        targetLane -= 1;
-      }
-      occupied.add(targetLane);
-      while (nextLanes.length <= targetLane) {
-        nextLanes.push(null);
-      }
-      nextLanes[targetLane] = s.laneObj;
-      passThrough.push({
-        fromLane: s.oldLane,
-        toLane: targetLane,
-        colorIndex: s.laneObj.colorIndex,
-      });
-    }
-
-    // 3. Connect commit to its parents
-    commit.parents.forEach((parentHash, pIdx) => {
-      // Check if another active lane already targets this parentHash
-      const existingParentLane = nextLanes.findIndex((l) => l?.commitHash === parentHash);
-
-      if (pIdx === 0) {
-        if (existingParentLane !== -1) {
-          // Merge into existing lane targeting same parent
-          outgoing.push({
-            fromLane: commitLane,
-            toLane: existingParentLane,
-            colorIndex: commitColor,
-          });
-        } else {
-          // Continue straight down in commitLane
-          while (nextLanes.length <= commitLane) {
-            nextLanes.push(null);
-          }
-          nextLanes[commitLane] = { commitHash: parentHash, colorIndex: commitColor };
-          occupied.add(commitLane);
-          outgoing.push({
-            fromLane: commitLane,
-            toLane: commitLane,
-            colorIndex: commitColor,
-          });
-        }
+    for (let i = 0; i < lanes.length; i++) {
+      const entry = lanes[i];
+      if (!entry) continue;
+      if (entry.commitHash === commit.hash) {
+        incoming.push({ fromLane: i, toLane: lane, colorIndex: entry.colorIndex });
       } else {
-        // Secondary parent (merge commit / octopus merge)
-        if (existingParentLane !== -1) {
-          outgoing.push({
-            fromLane: commitLane,
-            toLane: existingParentLane,
-            colorIndex: nextLanes[existingParentLane]!.colorIndex,
-          });
-        } else {
-          const newLane = findFreeLane(nextLanes);
-          const branchColor = allocColor();
-          while (nextLanes.length <= newLane) {
-            nextLanes.push(null);
-          }
-          nextLanes[newLane] = { commitHash: parentHash, colorIndex: branchColor };
-          occupied.add(newLane);
-          outgoing.push({
-            fromLane: commitLane,
-            toLane: newLane,
-            colorIndex: branchColor,
-          });
-        }
+        let to = i;
+        while (to > tips.size && !next[to - 1] && !(parents.length && to - 1 === lane)) to--;
+        next[to] = entry;
+        passThrough.push({ fromLane: i, toLane: to, colorIndex: entry.colorIndex });
       }
-    });
-
-    // Trim trailing nulls
-    while (nextLanes.length > 0 && nextLanes[nextLanes.length - 1] === null) {
-      nextLanes.pop();
     }
 
-    let maxLaneIdx = commitLane;
-    for (const e of incoming) {
-      maxLaneIdx = Math.max(maxLaneIdx, e.fromLane, e.toLane);
-    }
-    for (const e of outgoing) {
-      maxLaneIdx = Math.max(maxLaneIdx, e.fromLane, e.toLane);
-    }
-    for (const e of passThrough) {
-      maxLaneIdx = Math.max(maxLaneIdx, e.fromLane, e.toLane);
+    for (const [index, parent] of parents.entries()) {
+      const first = index === 0;
+      const targetPin = tracks.get(parent);
+      // A side branch can point deep into a still-busy pinned chain. Keep its
+      // edge separate until the actual common ancestor instead of overwriting it.
+      const followsPin = targetPin !== undefined && ((first && pin === targetPin) || tips.has(parent));
+      let to = followsPin ? targetPin : next.findIndex((l) => l?.commitHash === parent);
+      if (to < 0) {
+        to = first && pin !== undefined && !next[lane] ? lane : freeLane(next);
+      }
+      const color = next[to]?.colorIndex ??
+        (targetPin !== undefined && !followsPin ? colorIndex : colors.get(parent)) ??
+        (first ? colorIndex : nextColor++ % PALETTE_SIZE);
+      next[to] = { commitHash: parent, colorIndex: color };
+      outgoing.push({ fromLane: lane, toLane: to, colorIndex: first ? colorIndex : color });
     }
 
     layouts.push({
-      lane: commitLane,
-      colorIndex: commitColor,
-      maxLanes: maxLaneIdx + 1,
-      incoming,
-      outgoing,
-      passThrough,
+      lane, colorIndex, incoming, outgoing, passThrough,
+      maxLanes: Math.max(lane + 1, lanes.length, next.length),
     });
-
-    lanes = nextLanes;
+    lanes = next;
   }
-
   return layouts;
 }

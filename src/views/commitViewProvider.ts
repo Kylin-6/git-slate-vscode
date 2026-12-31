@@ -1,11 +1,23 @@
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
+import { manageSubmodules } from '../features/submodules.js';
+import { listSubmodules } from '../git/submodules.js';
+import { wrapCommitMessage } from '../shared/commitMessage.js';
+import { promptShelf, shelfAction } from '../features/shelves.js';
+import { savePatch } from '../features/patch.js';
+import { listShelves, shelveHunk, shelvePaths } from '../git/shelf.js';
+import { workingRange, treePatch } from '../git/patch.js';
+import { readHunks, resolveHunk, modifyHunk, listPatch } from '../git/sidebarHunks.js';
+import { autoStashWarning } from '../features/recovery.js';
+import { backupHead, currentBranchState, hasTrackedChanges } from '../git/rebase.js';
+import { openReference } from '../features/links.js';
 import type {
   CommitSidebarState,
   CommitWebviewMessage,
   ExtToCommitWebviewMessage,
   InspectSidebarState,
+  RepoStatusSnapshot,
   SidebarTab,
 } from '../shared/protocol.js';
 import type { RepoStore } from '../state/store.js';
@@ -18,10 +30,12 @@ import { pathsEqual } from '../git/pathUtils.js';
 import { sanitizeSettingValue } from '../shared/settings.js';
 import {
   addToGitignore,
+  checkCommitHead,
   checkoutBranch,
   checkoutRef,
   cherryPickCommit,
   commitSelectedPaths,
+  type PartialFile,
   commitStaged,
   createBranchAt,
   createTagAt,
@@ -102,6 +116,8 @@ export class CommitViewProvider implements vscode.WebviewViewProvider, vscode.Di
           dirty = true;
         }
         if (
+          e.affectsConfiguration('gitslate.autolinks') ||
+          e.affectsConfiguration('gitslate.commit.wrapColumn') ||
           e.affectsConfiguration('gitslate.sidebar.showWorktrees') ||
           e.affectsConfiguration('gitslate.sidebar.showStashes') ||
           e.affectsConfiguration('gitslate.sidebar.showBranches') ||
@@ -245,13 +261,19 @@ export class CommitViewProvider implements vscode.WebviewViewProvider, vscode.Di
       amend = this.changelist.getAmend(activeRepoId);
     }
 
+    const config = vscode.workspace.getConfiguration('gitslate');
     return {
       repos,
       activeRepoId,
+      autolinks: sanitizeSettingValue('autolinks', config.get('autolinks')),
+      wrapColumn: sanitizeSettingValue('commit.wrapColumn', config.get('commit.wrapColumn')),
       snapshot,
       commitMode: this.changelist.getCommitMode(),
       viewMode: this.changelist.getViewMode(),
       selectedPaths,
+      splitFiles: activeRepoId ? this.changelist.getSplitFiles(activeRepoId) : [],
+      lists: activeRepoId ? this.changelist.getLists(activeRepoId) : [],
+      activeListId: activeRepoId ? this.changelist.getActiveListId(activeRepoId) : 'default',
       draftMessage,
       amend,
       busy: this.busy,
@@ -273,6 +295,10 @@ export class CommitViewProvider implements vscode.WebviewViewProvider, vscode.Di
         vscode.workspace.getConfiguration('gitslate').get('graph.colorTheme'),
       ),
     };
+  }
+
+  async showSelectionHistory(): Promise<void> {
+    await this.inspect.loadLineHistory();
   }
 
   async revealInspectTab(): Promise<void> {
@@ -325,6 +351,7 @@ export class CommitViewProvider implements vscode.WebviewViewProvider, vscode.Di
   }
 
   private async runBusy<T>(message: string, fn: () => Promise<T>): Promise<T | undefined> {
+    if (this.busy) return;
     this.busy = true;
     this.busyMessage = message;
     this.pushState();
@@ -342,12 +369,177 @@ export class CommitViewProvider implements vscode.WebviewViewProvider, vscode.Di
     }
   }
 
+  private async resolveListPaths(snapshot: RepoStatusSnapshot, id: string, paths: string[]) {
+    const files = new Map([...snapshot.changes, ...snapshot.untracked].map((f) => [f.path, f]));
+    const matched = this.changelist.pathsInList(snapshot.repoId, paths, id);
+    if (matched.length !== paths.length) throw new Error('文件所属列表已改变，请重试');
+    const splits = new Map(this.changelist.getSplitFiles(snapshot.repoId).map((s) => [s.path, s]));
+    const partial: PartialFile[] = [];
+    const whole: string[] = [];
+    for (const p of matched) {
+      const file = files.get(p);
+      if (!file || file.conflicted) throw new Error(`文件状态已改变或存在冲突：${p}`);
+      const split = splits.get(p);
+      if (split) {
+        if (file.staged) throw new Error(`${p} 已暂存，请先取消暂存再按代码块操作`);
+        partial.push({ path: p, patch: await listPatch(snapshot.repoRoot, p, split.hunks, id) });
+        continue;
+      }
+      if (file.origPath && file.status === 'R') {
+        if (files.has(file.origPath)) throw new Error(`重命名的源路径又有变更，请先处理：${file.origPath}`);
+        whole.push(file.origPath);
+      }
+      whole.push(p);
+    }
+    return { paths: whole, partial };
+  }
+
+  private async pushShelves(repoId: string, root: string, reveal = false): Promise<void> {
+    const shelves = await listShelves(root);
+    void this.view?.webview.postMessage({ type: 'shelves', repoId, shelves, reveal } satisfies ExtToCommitWebviewMessage);
+  }
+
+  private async handleHunk(
+    msg: Extract<CommitWebviewMessage, { type: 'readHunks' | 'hunk' }>, snapshot: RepoStatusSnapshot,
+  ): Promise<void> {
+    const { repoId, path, staged } = msg;
+    const root = snapshot.repoRoot;
+    const file = snapshot.changes.find((c) => c.path === path);
+    if (msg.type === 'readHunks') {
+      try {
+        const sides = [false, true].filter((side) => (staged === undefined || side === staged) &&
+          (side ? file?.staged : file?.unstaged));
+        const result = await Promise.all(sides.map((s) => readHunks(root, path, s)));
+        const hunks = result.flat().map((h) => h.preview);
+        void this.view?.webview.postMessage({ type: 'hunks', request: msg.request, hunks } satisfies ExtToCommitWebviewMessage);
+      } catch (error) {
+        void this.view?.webview.postMessage({
+          type: 'hunks', request: msg.request, hunks: [], error: String(error),
+        } satisfies ExtToCommitWebviewMessage);
+      }
+      return;
+    }
+    if (!file || file.conflicted || this.busy || (msg.staged && !['unstage', 'export'].includes(msg.action))) return;
+    const { action } = msg;
+    const name = action === 'shelve' ? await promptShelf(1, '代码块') : undefined;
+    if (action === 'shelve' && !name) return;
+    if (action === 'discard' && !await vscode.window.showWarningMessage(
+      `丢弃 ${path} 中的这个代码块？`, { modal: true }, '丢弃代码块',
+    )) return;
+    await this.runBusy('正在处理代码块...', async () => {
+      const patch = await resolveHunk(root, path, msg.staged, msg.id);
+      if (action === 'export') return savePatch(root, patch, 'hunk');
+      if (action === 'shelve' && name) {
+        await shelveHunk(root, name, patch);
+        await this.pushShelves(repoId, root, true);
+      } else if (action !== 'shelve') {
+        await modifyHunk(root, patch, action);
+      }
+      await this.store.refreshRepo(repoId);
+    });
+  }
+
+  private async changeList(
+    msg: Extract<CommitWebviewMessage, { type: 'changeList' }>,
+    snapshot: RepoStatusSnapshot,
+  ): Promise<void> {
+    const { repoId, action } = msg;
+    let id = msg.listId;
+    const lists = this.changelist.getLists(repoId);
+    const current = lists.find((l) => l.id === id);
+    if (id && id !== 'default' && !current) return;
+    if (action === 'activate' && id) {
+      this.changelist.activateList(repoId, id);
+    } else if (action === 'remove' && current) {
+      const answer = await vscode.window.showWarningMessage(
+        `删除列表“${current.name}”？文件将移回默认列表，此列表的提交草稿将丢弃。`,
+        { modal: true }, '删除列表',
+      );
+      if (answer === '删除列表') this.changelist.removeList(repoId, current.id);
+    } else if (action === 'shelve' || action === 'export') {
+      const files = [...snapshot.changes, ...snapshot.untracked];
+      const selected = msg.paths ?? this.changelist.pathsInList(repoId, files.map((f) => f.path), id ?? 'default');
+      const name = action === 'shelve' ? await promptShelf(selected.length, '文件') : undefined;
+      if (action === 'shelve' && !name) return;
+      await this.runBusy('正在准备补丁...', async () => {
+        const latest = this.store.getSnapshot(repoId);
+        if (!latest || latest.headOid !== snapshot.headOid) throw new Error('仓库已切换，请重试');
+        const { paths, partial } = await this.resolveListPaths(latest, id ?? 'default', selected);
+        const root = latest.repoRoot;
+        if (name) {
+          try {
+            await shelvePaths(root, name, paths, partial);
+            if (partial.length) this.changelist.consumeHunks(repoId, selected, id ?? 'default');
+          } finally {
+            await this.store.refreshRepo(repoId);
+            await this.pushShelves(repoId, root, true);
+          }
+        } else {
+          await savePatch(root, await treePatch(root, await workingRange(root, paths, partial)));
+        }
+      });
+      return;
+    } else if (action === 'stash' && id) {
+      const name = current?.name ?? '默认列表';
+      const paths = this.changelist.pathsInList(repoId,
+        [...snapshot.changes, ...snapshot.untracked].map((f) => f.path), id);
+      if (!paths.length) return;
+      const answer = await vscode.window.showInputBox({
+        title: `贮藏“${name}”中的全部 ${paths.length} 个文件（包含未跟踪文件）`,
+        value: name,
+      });
+      if (answer === undefined) return;
+      const listId = id;
+      await this.runBusy('正在贮藏列表...', async () => {
+        const latest = this.store.getSnapshot(repoId);
+        if (!latest || latest.headOid !== snapshot.headOid) throw new Error('仓库已切换，请重试');
+        const selection = await this.resolveListPaths(latest, listId, paths);
+        await stashPush(snapshot.repoRoot, { message: answer, includeUntracked: true, ...selection });
+        if (selection.partial.length) this.changelist.consumeHunks(repoId, paths, listId);
+        await this.store.refreshRepo(repoId);
+        this.postToast('info', `已贮藏 ${paths.length} 个文件`);
+      });
+      return;
+    } else {
+      if (action === 'move' && !id) {
+        const pick = await vscode.window.showQuickPick([
+          { label: '$(add) 新建变更列表…', id: '' },
+          { label: '默认列表', id: 'default' },
+          ...lists.map((l) => ({ label: l.name, id: l.id })),
+        ], { title: `将 ${msg.paths?.length ?? 0} 个文件移至…` });
+        if (!pick) return;
+        id = pick.id;
+      }
+      if (action === 'create' || (action === 'rename' && current) || (action === 'move' && !id)) {
+        const renameId = action === 'rename' ? current?.id : undefined;
+        const name = await vscode.window.showInputBox({
+          title: renameId ? '重命名变更列表' : '新建变更列表',
+          value: renameId ? current?.name : undefined,
+          validateInput: (s) => this.changelist.validateName(repoId, s, renameId),
+        });
+        if (!name) return;
+        id = this.changelist.saveList(repoId, name, renameId);
+      }
+      if (action === 'move' && msg.paths && id) {
+        const valid = new Set([...snapshot.changes, ...snapshot.untracked].map((f) => f.path));
+        this.changelist.movePaths(repoId, msg.paths.filter((p) => valid.has(p)), id);
+      }
+    }
+    this.pushState();
+  }
+
   private async handleMessage(msg: CommitWebviewMessage): Promise<void> {
     const activeRepoId = this.getActiveRepoId();
     const repo = activeRepoId ? this.store.getRepo(activeRepoId) : undefined;
     const snapshot = activeRepoId ? this.store.getSnapshot(activeRepoId) : undefined;
 
     switch (msg.type) {
+      case 'openReference': {
+        const root = this.inspect.getActiveFile()?.repoRoot;
+        if (root) await openReference(root, msg.reference);
+        return;
+      }
+
       case 'ready':
         this.pushState();
         if (this.pendingTab && this.view) {
@@ -516,8 +708,97 @@ export class CommitViewProvider implements vscode.WebviewViewProvider, vscode.Di
         this.pushState();
         return;
 
+      case 'importPatch':
+        await vscode.commands.executeCommand('gitslate.importPatch');
+        return;
+
+      case 'moveHunk': {
+        if (!repo || msg.repoId !== activeRepoId || !snapshot || this.busy) return;
+        const file = snapshot.changes.find((f) => f.path === msg.path);
+        if (!file || file.staged || file.conflicted) {
+          this.postToast('error', '请先取消该文件的暂存或解决冲突');
+          return;
+        }
+        const target = await vscode.window.showQuickPick([
+          { label: '$(add) 新建变更列表…', id: '' },
+          { label: '默认列表', id: 'default' },
+          ...this.changelist.getLists(repo.id).map((l) => ({ label: l.name, id: l.id })),
+        ].filter((l) => l.id !== msg.listId), { title: '将这个代码块移至…' });
+        if (!target) return;
+        const name = target.id ? undefined : await vscode.window.showInputBox({
+          title: '新建变更列表', validateInput: (s) => this.changelist.validateName(repo.id, s),
+        });
+        if (!target.id && !name) return;
+        await this.runBusy('正在分配代码块...', async () => {
+          const all = await readHunks(repo.root, msg.path, false);
+          const moved = all.find((h) => h.preview.id === msg.id);
+          if (!moved) throw new Error('代码块已改变，请重新展开');
+          this.changelist.moveHunk(repo.id, msg.path, all.map((h) => h.preview.key),
+            moved.preview.key, msg.listId, target.id || { name: name! });
+        });
+        return;
+      }
+
+      case 'readHunks':
+      case 'hunk':
+        if (activeRepoId === msg.repoId && snapshot) await this.handleHunk(msg, snapshot);
+        return;
+
+      case 'submodules': {
+        if (!repo || activeRepoId !== msg.repoId) return;
+        const load = async () => {
+          try {
+            const modules = await listSubmodules(repo.root);
+            void this.view?.webview.postMessage({ type: 'submodules', repoId: repo.id, modules } satisfies ExtToCommitWebviewMessage);
+          } catch (error) {
+            void this.view?.webview.postMessage({
+              type: 'submodules', repoId: repo.id, modules: [], error: String(error),
+            } satisfies ExtToCommitWebviewMessage);
+          }
+        };
+        if (msg.action === 'list') return load();
+        if (!this.busy) await this.runBusy('正在处理子模块...', async () => {
+          try {
+            await manageSubmodules(repo.root, msg.path, msg.action === 'add');
+          } finally {
+            await this.store.refreshRepo(repo.id);
+            await load();
+          }
+        });
+        return;
+      }
+
+      case 'readShelves':
+        if (repo && msg.repoId === activeRepoId) {
+          await this.pushShelves(repo.id, repo.root).catch((err) => this.postToast('error', String(err)));
+        }
+        return;
+
+      case 'shelf':
+        if (!repo || activeRepoId !== msg.repoId || this.busy) return;
+        await this.runBusy('正在处理搁置记录...', async () => {
+          if (await shelfAction(repo.root, msg, this.diffManager)) {
+            await this.pushShelves(repo.id, repo.root);
+            if (msg.action === 'restore') await this.store.refreshRepo(repo.id);
+          }
+        });
+        return;
+
+      case 'changeList':
+        if (activeRepoId === msg.repoId && snapshot && !this.busy) {
+          try {
+            await this.changeList(msg, snapshot);
+          } catch (error) {
+            this.postToast('error', error instanceof Error ? error.message : String(error));
+          }
+        }
+        return;
+
       case 'toggleSelect':
-        if (activeRepoId) {
+        if (activeRepoId === msg.repoId) {
+          if (msg.listId !== this.changelist.getActiveListId(activeRepoId)) {
+            this.changelist.activateList(activeRepoId, msg.listId);
+          }
           this.changelist.togglePaths(activeRepoId, msg.paths, msg.selected);
           this.pushState();
         }
@@ -531,13 +812,13 @@ export class CommitViewProvider implements vscode.WebviewViewProvider, vscode.Di
         return;
 
       case 'updateDraft':
-        if (activeRepoId) {
-          this.changelist.setDraftMessage(activeRepoId, msg.message);
+        if (this.store.getRepo(msg.repoId)) {
+          this.changelist.setDraftMessage(msg.repoId, msg.message, msg.listId);
         }
         return;
 
       case 'setAmend':
-        if (activeRepoId) {
+        if (activeRepoId === msg.repoId && msg.listId === this.changelist.getActiveListId(activeRepoId)) {
           this.changelist.setAmend(activeRepoId, msg.amend);
           if (msg.amend && !this.changelist.getDraftMessage(activeRepoId) && snapshot?.lastCommit) {
             this.changelist.setDraftMessage(activeRepoId, snapshot.lastCommit.subject);
@@ -552,6 +833,10 @@ export class CommitViewProvider implements vscode.WebviewViewProvider, vscode.Di
           pathFilter: msg.pathFilter,
           branchFilter: msg.branchFilter,
         });
+        return;
+
+      case 'cleanupBranches':
+        await vscode.commands.executeCommand('gitslate.cleanupBranches');
         return;
 
       case 'switchBranchQuickPick':
@@ -583,33 +868,41 @@ export class CommitViewProvider implements vscode.WebviewViewProvider, vscode.Di
 
     switch (msg.type) {
       case 'commit': {
+        if (this.busy || msg.repoId !== activeRepoId || !snapshot ||
+          msg.mode !== this.changelist.getCommitMode() || msg.listId !== this.changelist.getActiveListId(activeRepoId)) {
+          this.postToast('error', '当前仓库或列表已改变，请核对提交范围');
+          return;
+        }
         await this.runBusy(msg.push ? '正在提交并推送...' : '正在提交...', async () => {
           const mode = this.changelist.getCommitMode();
-          if (mode === 'changelist') {
-            await commitSelectedPaths(repo.root, {
-              message: msg.message,
-              paths: msg.paths,
-              amend: msg.amend,
-            });
-          } else {
-            await commitStaged(repo.root, {
-              message: msg.message,
-              amend: msg.amend,
-            });
-          }
-
-          this.changelist.setDraftMessage(activeRepoId, '');
-          this.changelist.setAmend(activeRepoId, false);
-
-          if (msg.push) {
-            if (snapshot && !snapshot.upstream && !snapshot.isDetached) {
-              await publishBranch(repo.root, snapshot.branch);
-            } else {
-              await pushRepo(repo.root);
+          const width = sanitizeSettingValue('commit.wrapColumn', vscode.workspace.getConfiguration('gitslate').get('commit.wrapColumn'));
+          const message = wrapCommitMessage(msg.message, width);
+          const expected = { headOid: msg.headOid, branch: msg.branch };
+          const options = { message, amend: msg.amend, expected };
+          try {
+            const selection = mode === 'changelist'
+              ? await this.resolveListPaths(snapshot, msg.listId, msg.paths) : undefined;
+            const headOid = selection
+              ? await commitSelectedPaths(repo.root, { ...options, ...selection })
+              : await commitStaged(repo.root, options);
+            if (selection?.partial.length) this.changelist.consumeHunks(activeRepoId, msg.paths, msg.listId);
+            if (this.changelist.getDraftMessage(activeRepoId, msg.listId) === msg.message) {
+              this.changelist.setDraftMessage(activeRepoId, '', msg.listId);
             }
-          }
+            this.changelist.setAmend(activeRepoId, false, msg.listId);
 
-          await this.store.refreshRepo(activeRepoId);
+            if (msg.push) {
+              try {
+                await checkCommitHead(repo.root, { headOid, branch: msg.branch });
+                if (!snapshot.upstream && msg.branch) await publishBranch(repo.root, msg.branch);
+                else await pushRepo(repo.root);
+              } catch (error) {
+                throw new Error(`本地已提交 ${headOid.slice(0, 7)}，推送未完成。${String(error)}`);
+              }
+            }
+          } finally {
+            await this.store.refreshRepo(activeRepoId);
+          }
           this.postToast('info', msg.push ? '已提交并推送' : '提交成功');
         });
         break;
@@ -748,8 +1041,11 @@ export class CommitViewProvider implements vscode.WebviewViewProvider, vscode.Di
           if (confirm !== '确认中止') return;
         }
         await this.runBusy(`正在${actionLabel}...`, async () => {
-          await runConflictOperation(repo.root, msg.opType, msg.action);
-          await this.store.refreshRepo(activeRepoId);
+          try {
+            await runConflictOperation(repo.root, msg.opType, msg.action);
+          } finally {
+            await this.store.refreshRepo(activeRepoId);
+          }
           this.postToast('info', `已${actionLabel} ${msg.opType}`);
         });
         break;
@@ -896,15 +1192,20 @@ export class CommitViewProvider implements vscode.WebviewViewProvider, vscode.Di
         break;
 
       case 'branchRebase': {
-        const confirm = await vscode.window.showWarningMessage(
-          `确定要将当前分支变基 (Rebase) 到 "${msg.name}" 吗？`,
-          { modal: true },
-          '确认变基',
-        );
-        if (confirm !== '确认变基') return;
         await this.runBusy('正在变基...', async () => {
+          const state = await currentBranchState(repo.root);
+          const dirty = await hasTrackedChanges(repo.root);
+          const confirm = await vscode.window.showWarningMessage(
+            `将 ${state.branch} 变基到 "${msg.name}" 吗？`,
+            { modal: true, detail: dirty ? autoStashWarning : '执行前会保存恢复点。' },
+            dirty ? '自动贮藏并变基' : '确认变基',
+          );
+          if (!confirm) return;
+          const fresh = await currentBranchState(repo.root);
+          if (state.head !== fresh.head || state.branch !== fresh.branch) throw new Error('当前分支已变化');
+          await backupHead(repo.root, state.head);
           try {
-            await rebaseOntoBranch(repo.root, msg.name);
+            await rebaseOntoBranch(repo.root, msg.name, dirty);
             this.postToast('info', `已变基到 ${msg.name}`);
           } finally {
             await this.store.refreshRepo(activeRepoId);

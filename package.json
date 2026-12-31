@@ -110,6 +110,30 @@
         "icon": "$(folder-library)"
       },
       {
+        "command": "gitslate.cleanupBranches",
+        "title": "%cmd.cleanupBranches%",
+        "category": "GitSlate",
+        "icon": "$(clear-all)"
+      },
+      {
+        "command": "gitslate.recoverHistory",
+        "title": "%cmd.recoverHistory%",
+        "category": "GitSlate",
+        "icon": "$(history)"
+      },
+      {
+        "command": "gitslate.importPatch",
+        "title": "%cmd.importPatch%",
+        "category": "GitSlate",
+        "icon": "$(file-diff)"
+      },
+      {
+        "command": "gitslate.manageSubmodules",
+        "title": "%cmd.manageSubmodules%",
+        "category": "GitSlate",
+        "icon": "$(repo)"
+      },
+      {
         "command": "gitslate.switchBranch",
         "title": "%cmd.switchBranch%",
         "category": "GitSlate",
@@ -138,6 +162,78 @@
         "title": "%cmd.openSettings%",
         "category": "GitSlate",
         "icon": "$(settings-gear)"
+      },
+      {
+        "command": "gitslate.toggleFileBlame",
+        "title": "%cmd.toggleFileBlame%",
+        "category": "GitSlate",
+        "icon": "$(account)"
+      },
+      {
+        "command": "gitslate.heatmap",
+        "title": "%cmd.heatmap%",
+        "category": "GitSlate",
+        "icon": "$(flame)"
+      },
+      {
+        "command": "gitslate.clearAnnotations",
+        "title": "%cmd.clearAnnotations%",
+        "category": "GitSlate",
+        "icon": "$(close)"
+      },
+      {
+        "command": "gitslate.previousRevision",
+        "title": "%cmd.previousRevision%",
+        "category": "GitSlate",
+        "icon": "$(arrow-left)"
+      },
+      {
+        "command": "gitslate.nextRevision",
+        "title": "%cmd.nextRevision%",
+        "category": "GitSlate",
+        "icon": "$(arrow-right)"
+      },
+      {
+        "command": "gitslate.pickRevision",
+        "title": "%cmd.pickRevision%",
+        "category": "GitSlate",
+        "icon": "$(history)"
+      },
+      {
+        "command": "gitslate.exitRevision",
+        "title": "%cmd.exitRevision%",
+        "category": "GitSlate",
+        "icon": "$(close)"
+      },
+      {
+        "command": "gitslate.compareFile",
+        "title": "%cmd.compareFile%",
+        "category": "GitSlate",
+        "icon": "$(git-compare)"
+      },
+      {
+        "command": "gitslate.share.permanent",
+        "title": "%cmd.share.permanent%",
+        "category": "GitSlate",
+        "icon": "$(link)"
+      },
+      {
+        "command": "gitslate.share.branch",
+        "title": "%cmd.share.branch%",
+        "category": "GitSlate",
+        "icon": "$(git-branch)"
+      },
+      {
+        "command": "gitslate.share.markdown",
+        "title": "%cmd.share.markdown%",
+        "category": "GitSlate",
+        "icon": "$(markdown)"
+      },
+      {
+        "command": "gitslate.share.open",
+        "title": "%cmd.share.open%",
+        "category": "GitSlate",
+        "icon": "$(link-external)"
       }
     ],
     "keybindings": [
@@ -160,6 +256,31 @@
         "command": "gitslate.switchWorktree",
         "key": "alt+shift+w",
         "mac": "alt+shift+w"
+      },
+      {
+        "command": "gitslate.previousRevision",
+        "key": "alt+,",
+        "when": "editorTextFocus && !suggestWidgetVisible && !findWidgetVisible && (resourceScheme == file || gitslate.navigating)"
+      },
+      {
+        "command": "gitslate.nextRevision",
+        "key": "alt+.",
+        "when": "editorTextFocus && !suggestWidgetVisible && !findWidgetVisible && gitslate.navigating"
+      },
+      {
+        "command": "gitslate.pickRevision",
+        "key": "alt+shift+,",
+        "when": "editorTextFocus && !suggestWidgetVisible && !findWidgetVisible && (resourceScheme == file || gitslate.navigating)"
+      },
+      {
+        "command": "gitslate.exitRevision",
+        "key": "escape",
+        "when": "editorTextFocus && !suggestWidgetVisible && !findWidgetVisible && gitslate.navigating"
+      },
+      {
+        "command": "gitslate.clearAnnotations",
+        "key": "escape",
+        "when": "editorTextFocus && !suggestWidgetVisible && !findWidgetVisible && gitslate.annotating"
       }
     ],
     "menus": {
@@ -171,6 +292,11 @@
         {
           "command": "gitslate.openFileHistory",
           "group": "navigation@99"
+        },
+        {
+          "submenu": "gitslate.editorTools",
+          "when": "resourceScheme == file",
+          "group": "navigation@97"
         }
       ],
       "explorer/context": [
@@ -178,11 +304,104 @@
           "command": "gitslate.openFileHistory",
           "group": "navigation@99"
         }
+      ],
+      "gitslate.editorTools": [
+        {
+          "command": "gitslate.toggleFileBlame",
+          "group": "1_blame@0"
+        },
+        {
+          "command": "gitslate.heatmap",
+          "group": "1_blame@1"
+        },
+        {
+          "command": "gitslate.clearAnnotations",
+          "group": "1_blame@2"
+        },
+        {
+          "command": "gitslate.previousRevision",
+          "group": "2_history@3"
+        },
+        {
+          "command": "gitslate.pickRevision",
+          "group": "2_history@5"
+        },
+        {
+          "command": "gitslate.compareFile",
+          "group": "2_history@7"
+        },
+        {
+          "command": "gitslate.share.permanent",
+          "group": "3_share@8"
+        },
+        {
+          "command": "gitslate.share.branch",
+          "group": "3_share@9"
+        },
+        {
+          "command": "gitslate.share.markdown",
+          "group": "3_share@10"
+        },
+        {
+          "command": "gitslate.share.open",
+          "group": "3_share@11"
+        }
+      ],
+      "editor/title": [
+        {
+          "command": "gitslate.previousRevision",
+          "when": "resourceScheme == file || gitslate.navigating",
+          "group": "navigation@51"
+        },
+        {
+          "command": "gitslate.nextRevision",
+          "when": "gitslate.navigating",
+          "group": "navigation@52"
+        },
+        {
+          "command": "gitslate.pickRevision",
+          "when": "resourceScheme == file || gitslate.navigating",
+          "group": "navigation@53"
+        },
+        {
+          "command": "gitslate.exitRevision",
+          "when": "gitslate.navigating",
+          "group": "navigation@54"
+        },
+        {
+          "command": "gitslate.toggleFileBlame",
+          "when": "resourceScheme == file",
+          "group": "gitslate@1"
+        },
+        {
+          "command": "gitslate.heatmap",
+          "when": "resourceScheme == file",
+          "group": "gitslate@2"
+        },
+        {
+          "command": "gitslate.compareFile",
+          "when": "resourceScheme == file",
+          "group": "gitslate@3"
+        }
       ]
     },
     "configuration": {
       "title": "GitSlate",
       "properties": {
+        "gitslate.commit.wrapColumn": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 120,
+          "default": 0,
+          "description": "%cfg.commit.wrapColumn%"
+        },
+        "gitslate.autolinks": {
+          "type": "array",
+          "items": { "type": "string" },
+          "maxItems": 20,
+          "default": [],
+          "description": "%cfg.autolinks%"
+        },
         "gitslate.commitMode": {
           "type": "string",
           "enum": [
@@ -464,9 +683,25 @@
           "type": "string",
           "default": "",
           "description": "%cfg.git.path%"
+        },
+        "gitslate.inlineBlame.hoverDiff": {
+          "type": "boolean",
+          "default": true,
+          "description": "%cfg.inlineBlame.hoverDiff%"
+        },
+        "gitslate.codeLens.enabled": {
+          "type": "boolean",
+          "default": false,
+          "description": "%cfg.codeLens.enabled%"
         }
       }
-    }
+    },
+    "submenus": [
+      {
+        "id": "gitslate.editorTools",
+        "label": "GitSlate"
+      }
+    ]
   },
   "scripts": {
     "build:ext": "node esbuild.mjs",

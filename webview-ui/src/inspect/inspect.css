@@ -783,136 +783,132 @@
   flex-shrink: 0;
 }
 
-/* 3. Line / Selection History */
-.wg-line-hist-body {
+/* Shared history rows */
+.wg-line-hist-body,
+.wg-fh-body {
   padding: 2px 0 4px;
 }
 
-.wg-lh-item {
-  border-bottom: 1px solid color-mix(in srgb, var(--wg-fg) 6%, transparent);
-}
-
-.wg-lh-item:last-child {
-  border-bottom: none;
-}
-
-.wg-lh-row {
+.wg-lh-row,
+.wg-fh-row {
+  position: relative;
   display: flex;
-  align-items: center;
-  gap: 5px;
-  padding: 4px 6px 4px 8px;
+  align-items: flex-start;
+  gap: 7px;
+  padding: 6px 10px 5px 7px;
+  border-left: 2px solid transparent;
   cursor: pointer;
 }
 
-.wg-lh-row:hover {
+.wg-lh-row:hover,
+.wg-fh-row:hover {
   background: var(--wg-bg-hover);
 }
 
 .wg-lh-row > .codicon {
-  font-size: 12px;
   color: var(--wg-fg-muted);
+  font-size: 13px;
+  line-height: 17px;
+  text-align: center;
+  width: 16px;
   flex-shrink: 0;
 }
 
-.wg-lh-main {
+.wg-lh-main,
+.wg-fh-main {
   flex: 1;
   min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
 }
 
-.wg-lh-subj {
-  font-size: var(--wg-font-sm);
+.wg-lh-subj,
+.wg-fh-subject {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--wg-font-md);
+  line-height: 17px;
   color: var(--wg-fg);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.wg-lh-sub {
+.wg-lh-sub,
+.wg-fh-line2 {
   display: flex;
   align-items: center;
-  gap: 4px;
-  font-size: 10px;
+  gap: 7px;
+  height: 20px;
   color: var(--wg-fg-muted);
+  font-size: var(--wg-font-xs);
 }
 
-.wg-lh-hash {
+.wg-lh-hash,
+.wg-fh-hash {
   font-family: var(--vscode-editor-font-family, monospace);
-  color: var(--wg-accent);
+  flex-shrink: 0;
 }
 
-.wg-lh-diff-btn {
-  opacity: 0;
-  transition: opacity 0.1s ease;
-}
-
-.wg-lh-row:hover .wg-lh-diff-btn {
+/* Fast Git queries should not blink the refresh icon or show a transient label. */
+.wg-lh-refresh:disabled {
   opacity: 1;
 }
 
+.wg-lh-updating {
+  color: var(--wg-fg-muted);
+  font-size: var(--wg-font-xs);
+  animation: wg-fade-in 0.1s 0.5s backwards;
+}
+
+.wg-lh-diff-btn {
+  color: var(--wg-fg-muted);
+  height: 18px;
+}
+
 .wg-lh-diff {
-  margin: 0 8px 6px 18px;
-  border-radius: var(--wg-radius-sm);
-  border: 1px solid color-mix(in srgb, var(--wg-fg) 10%, transparent);
-  background: var(--wg-bg-editor);
-  font-family: var(--vscode-editor-font-family, monospace);
-  font-size: 10.5px;
-  line-height: 1.45;
-  overflow-x: auto;
+  margin: 0 10px 8px 32px;
+  border-radius: var(--wg-radius-md);
+  font: var(--wg-font-sm)/1.55 var(--vscode-editor-font-family, monospace);
   max-height: 160px;
   overflow-y: auto;
+  scrollbar-width: thin;
   user-select: text;
 }
 
 .wg-lh-diff-line {
-  padding: 0 6px;
-  white-space: pre;
+  display: grid;
+  grid-template-columns: 2em minmax(0, 1fr);
+  padding: 3px 7px 3px 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  tab-size: 2;
+  background: color-mix(in srgb, var(--line-color, var(--wg-fg)) 8%, transparent);
 }
 
-.wg-lh-diff-line.hunk {
-  color: var(--wg-accent);
-  background: color-mix(in srgb, var(--wg-accent) 10%, transparent);
-  font-size: 10px;
+.wg-lh-diff-line > :first-child {
+  text-align: center;
+  color: var(--line-color);
+  user-select: none;
+}
+
+.wg-lh-gap {
+  height: 4px;
 }
 
 .wg-lh-diff-line.add {
-  color: var(--wg-mint);
-  background: color-mix(in srgb, var(--wg-mint) 13%, transparent);
+  --line-color: var(--wg-mint);
 }
 
 .wg-lh-diff-line.delete {
-  color: var(--wg-danger);
-  background: color-mix(in srgb, var(--wg-danger) 13%, transparent);
+  --line-color: var(--wg-danger);
 }
 
 .wg-lh-diff-line.context {
   color: var(--wg-fg-muted);
 }
 
-/* 4. File History List */
-.wg-fh-body {
-  padding: 2px 0;
-}
-
-.wg-fh-row {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 8px;
-  cursor: pointer;
-  border-left: 2px solid transparent;
-  transition: background-color 0.08s ease;
-}
-
-.wg-fh-row:hover {
-  background: var(--wg-bg-hover);
-}
-
+/* File history */
 .wg-fh-row.selected {
-  background: color-mix(in srgb, var(--wg-accent) 12%, transparent);
+  background: color-mix(in srgb, var(--wg-accent) 8%, transparent);
   border-left-color: var(--wg-accent);
 }
 
@@ -922,9 +918,12 @@
 }
 
 .wg-fh-status {
-  width: 14px;
+  width: 16px;
+  line-height: 17px;
+  border-radius: var(--wg-radius-sm);
+  background: color-mix(in srgb, currentColor 10%, transparent);
   text-align: center;
-  font-size: 10.5px;
+  font-size: 10px;
   font-weight: 700;
   font-family: var(--vscode-editor-font-family, monospace);
   flex-shrink: 0;
@@ -934,9 +933,9 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 14px;
-  height: 14px;
-  border-radius: 3px;
+  width: 16px;
+  height: 17px;
+  border-radius: var(--wg-radius-sm);
   font-size: 9.5px;
   font-weight: 700;
   background: var(--wg-amber);
@@ -944,29 +943,11 @@
   flex-shrink: 0;
 }
 
-.wg-fh-main {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-}
-
 .wg-fh-line1 {
   display: flex;
   align-items: center;
   gap: 6px;
   min-width: 0;
-}
-
-.wg-fh-subject {
-  flex: 1;
-  min-width: 0;
-  font-size: var(--wg-font-md);
-  color: var(--wg-fg);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .wg-fh-stats {
@@ -979,22 +960,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-.wg-fh-line2 {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 10px;
-  color: var(--wg-fg-muted);
-  min-width: 0;
-}
-
-.wg-fh-hash {
-  font-family: var(--vscode-editor-font-family, monospace);
-  color: var(--wg-accent);
-  opacity: 0.9;
-  flex-shrink: 0;
-}
-
 .wg-fh-author {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1003,6 +968,8 @@
 }
 
 .wg-fh-time {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
   flex-shrink: 0;
   white-space: nowrap;
 }
@@ -1017,21 +984,27 @@
 }
 
 .wg-fh-hover-actions {
-  display: none;
-  align-items: center;
-  gap: 1px;
+  display: flex;
+  visibility: hidden;
   position: absolute;
-  right: 4px;
-  top: 50%;
-  transform: translateY(-50%);
-  padding: 2px 3px;
-  border-radius: var(--wg-radius-md);
-  background: var(--wg-bg-sidebar);
-  box-shadow: -8px 0 10px var(--wg-bg-sidebar);
+  right: 7px;
+  bottom: 5px;
+}
+
+.wg-fh-hover-actions .wg-icon-btn {
+  height: 20px;
 }
 
 .wg-fh-row:hover .wg-fh-hover-actions {
-  display: inline-flex;
+  visibility: visible;
+}
+
+.wg-fh-row:hover .wg-fh-line2 {
+  padding-right: 90px;
+}
+
+.wg-fh-row:hover :is(.wg-fh-time, .wg-fh-rename) {
+  display: none;
 }
 
 .wg-fh-more-wrap {

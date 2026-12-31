@@ -27,7 +27,7 @@ import verilog from 'highlight.js/lib/languages/verilog';
 import xml from 'highlight.js/lib/languages/xml';
 import yaml from 'highlight.js/lib/languages/yaml';
 import type { DiffHunk, DiffLine } from '../../../src/shared/protocol';
-import type { WordSegment } from './wordDiff';
+import type { WordSegment } from '../../../src/shared/wordDiff';
 
 const LANGUAGES: Record<string, typeof c> = {
   armasm, bash, c, cmake, cpp, csharp, css, diff, dockerfile, glsl, go, ini, java,

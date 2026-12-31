@@ -130,7 +130,7 @@ export async function getGitRefsSummary(
       signal,
       allowNonZeroExit: true,
     }),
-    runGit(['log', '--all', '-n', '500', '--format=%an'], {
+    runGit(['log', '--exclude=refs/gitslate/*', '--all', '-n', '500', '--format=%an'], {
       cwd: repoRoot,
       signal,
       allowNonZeroExit: true,

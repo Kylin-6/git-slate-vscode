@@ -44,6 +44,9 @@ export class TimelineController implements vscode.Disposable {
   }
 
   resetForRepoSwitch(): void {
+    this.loadAbort?.abort();
+    this.loading = false;
+    this.loadingMore = false;
     this.branchScope = this.getDefaultScope();
     this.commits = [];
     this.baseCommitHash = null;
@@ -76,6 +79,7 @@ export class TimelineController implements vscode.Disposable {
   }
 
   async reload(repoRoot: string | null, snapshot: RepoStatusSnapshot | null): Promise<void> {
+    this.loadingMore = false;
     if (!repoRoot) {
       this.loadAbort?.abort();
       this.commits = [];
@@ -101,6 +105,7 @@ export class TimelineController implements vscode.Disposable {
           scope: this.branchScope,
           upstream: snapshot?.upstream ?? null,
           includeUpstream: (snapshot?.behind ?? 0) > 0,
+          tips: snapshot ?? undefined,
           limit: PAGE_SIZE,
           skip: 0,
           signal: ctrl.signal,
@@ -134,6 +139,7 @@ export class TimelineController implements vscode.Disposable {
   async loadMore(repoRoot: string, snapshot: RepoStatusSnapshot | null): Promise<void> {
     if (this.loading || this.loadingMore || !this.hasMore) return;
 
+    const signal = this.loadAbort?.signal;
     this.loadingMore = true;
     this.onDidChange();
 
@@ -144,13 +150,20 @@ export class TimelineController implements vscode.Disposable {
         upstream: snapshot?.upstream ?? null,
         includeUpstream: (snapshot?.behind ?? 0) > 0,
         limit: nextCount,
+        tips: snapshot ?? undefined,
         skip: 0,
+        signal,
       });
+      if (signal?.aborted) return;
       this.commits = page.commits;
       this.hasMore = page.hasMore;
+    } catch (error) {
+      if (!signal?.aborted) throw error;
     } finally {
-      this.loadingMore = false;
-      this.onDidChange();
+      if (!signal?.aborted) {
+        this.loadingMore = false;
+        this.onDidChange();
+      }
     }
   }
 

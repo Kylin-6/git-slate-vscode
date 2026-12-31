@@ -1,5 +1,10 @@
+import { branchHistory, foldHistory } from '../../../src/shared/graph';
+import { RebaseEditor } from './RebaseEditor';
+import type { RebasePlan } from '../../../src/shared/rebase';
+import { ReferenceProvider, References } from '../common/References';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type {
+  BatchAction,
   CommitDetail,
   DateFilterPreset,
   ExtToLogWebviewMessage,
@@ -42,10 +47,14 @@ export function LogApp() {
   const [searchText, setSearchText] = useState('');
   const [pathText, setPathText] = useState('');
 
-  // Selection state: 'uncommitted' | single hash | pair of hashes (Ctrl+click)
+  const [batch, setBatch] = useState<string[]>([]);
+  const batchSet = useMemo(() => new Set(batch), [batch]);
   const [selectedUncommitted, setSelectedUncommitted] = useState(false);
   const [selectedHash, setSelectedHash] = useState<string | null>(null);
   const [compareHash, setCompareHash] = useState<string | null>(null);
+  const [trace, setTrace] = useState<{ hash: string; name: string } | null>(null);
+  const [fold, setFold] = useState(false);
+  const [expanded, setExpanded] = useState(new Set<string>());
   const [flashHash, setFlashHash] = useState<string | null>(null);
 
   const [commitDetail, setCommitDetail] = useState<CommitDetail | null>(null);
@@ -53,6 +62,7 @@ export function LogApp() {
   const [filesFocused, setFilesFocused] = useState(false);
 
   // Resizable 3-column widths
+  const [pane, setPane] = useState<'branches' | 'commits' | 'detail'>('commits');
   const [leftWidth, setLeftWidth] = useState(195);
   const [rightWidth, setRightWidth] = useState(360);
   const [dragging, setDragging] = useState<'left' | 'right' | null>(null);
@@ -62,23 +72,50 @@ export function LogApp() {
   const [scrollTop, setScrollTop] = useState(0);
   const [viewportHeight, setViewportHeight] = useState(600);
 
+  const [plan, setPlan] = useState<RebasePlan | null>(null);
+  const [rebaseBusy, setRebaseBusy] = useState(false);
   const [menu, setMenu] = useState<ContextMenuState | null>(null);
   const [toast, setToast] = useState<{ level: 'info' | 'error'; text: string } | null>(null);
   const toastTimer = useRef<number | null>(null);
-  const searchDebounce = useRef<number | null>(null);
-  const pathDebounce = useRef<number | null>(null);
+  const filterTimer = useRef<number | null>(null);
+  const cancelFilter = () => {
+    if (filterTimer.current !== null) window.clearTimeout(filterTimer.current);
+    filterTimer.current = null;
+  };
 
   useLayoutEffect(() => {
+    let repoId: string | null = null;
     const onMsg = (ev: MessageEvent<ExtToLogWebviewMessage>) => {
       const msg = ev.data;
       if (msg.type === 'state') {
         setState(msg.state);
-        setSearchText(msg.state.filter.search);
-        setPathText(msg.state.filter.path);
+        if (repoId !== msg.state.activeRepoId) {
+          repoId = msg.state.activeRepoId;
+          cancelFilter();
+          setSelectedHash(null);
+          setBatch([]);
+          setTrace(null);
+          setMenu(null);
+          setExpanded(new Set());
+          setFold(false);
+          setCompareHash(null);
+          setSelectedUncommitted(false);
+          setCommitDetail(null);
+          setRangeDetail(null);
+          setPane('commits');
+        }
+        if (filterTimer.current === null) {
+          setSearchText(msg.state.filter.search);
+          setPathText(msg.state.filter.path);
+        }
         vscode.setState({
           repoId: msg.state.activeRepoId,
           filter: msg.state.filter,
         });
+      } else if (msg.type === 'rebasePlan') {
+        setPlan(msg.plan);
+      } else if (msg.type === 'rebaseBusy') {
+        setRebaseBusy(msg.busy);
       } else if (msg.type === 'totalCount') {
         setState((prev) => prev && { ...prev, totalCount: msg.count });
       } else if (msg.type === 'commitDetail') {
@@ -86,6 +123,9 @@ export function LogApp() {
       } else if (msg.type === 'rangeDetail') {
         setRangeDetail(msg.detail);
       } else if (msg.type === 'focusCommit') {
+        setBatch([]);
+        setFold(false);
+        setPane('commits');
         setSelectedUncommitted(false);
         setCompareHash(null);
         setRangeDetail(null);
@@ -100,28 +140,61 @@ export function LogApp() {
     };
     window.addEventListener('message', onMsg);
     vscode.postMessage({ type: 'ready' });
-    return () => window.removeEventListener('message', onMsg);
+    return () => {
+      cancelFilter();
+      window.removeEventListener('message', onMsg);
+    };
   }, []);
+
+  useEffect(() => setPlan(null), [state?.activeRepoId]);
+
+  useEffect(() => {
+    if (!batch.length || !state || state.loading) return;
+    const loaded = new Set(state.commits.map((row) => row.hash));
+    if (batch.some((hash) => !loaded.has(hash))) {
+      setBatch([]);
+      setCompareHash(null);
+    }
+  }, [state?.commits, state?.loading, batch]);
+
+  useEffect(() => {
+    if (trace && state && !state.loading && !state.commits.some((row) =>
+      row.hash === trace.hash && row.refs.some((r) => r.name === trace.name))) setTrace(null);
+  }, [state?.commits, state?.loading, trace]);
 
   // A status update must not reselect the first commit or fetch its details again.
   useEffect(() => {
-    if (!state || state.loading || selectedUncommitted || !state.commits.length) return;
+    if (!state || state.loading) return;
+    if (selectedUncommitted && state.uncommittedCount > 0) return;
+    if (selectedUncommitted) setSelectedUncommitted(false);
+    if (compareHash && !state.commits.some((commit) => commit.hash === compareHash)) {
+      setCompareHash(null);
+    }
     if (selectedHash && state.commits.some((commit) => commit.hash === selectedHash)) return;
-    const hash = state.commits[0].hash;
+    setCompareHash(null);
+    const hash = state.commits[0]?.hash ?? null;
     setSelectedHash(hash);
+    if (!hash) return;
     vscode.postMessage({ type: 'selectCommit', hash });
-  }, [state?.commits, state?.loading, selectedUncommitted, selectedHash]);
+  }, [state?.commits, state?.loading, state?.uncommittedCount, selectedUncommitted, selectedHash, compareHash]);
+
+  const { commits, counts } = useMemo(() => {
+    const rows = state?.commits ?? [];
+    return fold ? foldHistory(rows, expanded, selectedHash) : { commits: rows, counts: new Map<string, number>() };
+  }, [state?.commits, fold, expanded, selectedHash]);
+  const traced = useMemo(() => trace && branchHistory(state?.commits ?? [], trace.hash),
+    [state?.commits, trace]);
 
   // Scroll to focused commit when state commits list updates
   useEffect(() => {
     if (!flashHash || !state || !viewportRef.current) return;
-    const idx = state.commits.findIndex((c) => c.hash === flashHash);
+    const idx = commits.findIndex((c) => c.hash === flashHash);
     if (idx !== -1) {
       const targetTop = Math.max(0, idx * ROW_HEIGHT - viewportHeight / 3);
       viewportRef.current.scrollTop = targetTop;
       setScrollTop(targetTop);
     }
-  }, [flashHash, state?.commits.length]);
+  }, [flashHash, commits.length]);
 
   // Measure virtual list viewport height
   useEffect(() => {
@@ -176,31 +249,48 @@ export function LogApp() {
       const inInput =
         target &&
         (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT');
-      if (inInput) return;
+      if (inInput || target?.closest('dialog, .wg-dd-menu')) return;
+      if (e.key === 'Enter' && target?.closest('button')) return;
+
+      if (e.key === 'Escape') {
+        setTrace(null);
+        setMenu(null);
+        setBatch([]);
+        setCompareHash(null);
+        return;
+      }
 
       if (e.key === 'Tab') {
         e.preventDefault();
         setFilesFocused((prev) => !prev);
+        if (window.innerWidth < 620) setPane((prev) => prev === 'detail' ? 'commits' : 'detail');
         return;
       }
 
+      if (e.key === 'Enter' && selectedUncommitted) {
+        vscode.postMessage({ type: 'openWorkingDiff' });
+        return;
+      }
       if (!state || state.commits.length === 0) return;
 
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         e.preventDefault();
         setFilesFocused(false);
+        setPane('commits');
         const currIdx = selectedHash
-          ? state.commits.findIndex((c) => c.hash === selectedHash)
+          ? commits.findIndex((c) => c.hash === selectedHash)
           : -1;
         const nextIdx =
           e.key === 'ArrowDown'
-            ? Math.min(state.commits.length - 1, currIdx + 1)
+            ? Math.min(commits.length - 1, currIdx + 1)
             : Math.max(0, currIdx - 1);
-        const nextCommit = state.commits[nextIdx];
+        const nextCommit = commits[nextIdx];
         if (nextCommit) {
+          if (counts.has(nextCommit.hash)) setExpanded((prev) => new Set(prev).add(nextCommit.hash));
           setSelectedUncommitted(false);
           setCompareHash(null);
           setRangeDetail(null);
+          setBatch([]);
           setSelectedHash(nextCommit.hash);
           vscode.postMessage({ type: 'selectCommit', hash: nextCommit.hash });
 
@@ -224,17 +314,25 @@ export function LogApp() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [state, selectedHash, compareHash, viewportHeight]);
+  }, [state, selectedHash, selectedUncommitted, compareHash, viewportHeight, commits, counts]);
 
-  const commits = state?.commits ?? [];
+  const selectedRow = useMemo(
+    () => state?.commits.find((row) => row.hash === selectedHash),
+    [state?.commits, selectedHash],
+  );
 
   // Virtual window calculation
   const totalHeight = commits.length * ROW_HEIGHT + (state?.hasMore ? 36 : 0);
   const overscan = 12;
-  const startIndex = Math.max(0, Math.floor(scrollTop / ROW_HEIGHT) - overscan);
+  // Folding or filtering can shrink the list before the browser sends a scroll event.
+  const top = Math.min(scrollTop, Math.max(0, totalHeight - viewportHeight));
+  useLayoutEffect(() => {
+    if (scrollTop !== top) setScrollTop(top);
+  }, [scrollTop, top]);
+  const startIndex = Math.max(0, Math.floor(top / ROW_HEIGHT) - overscan);
   const endIndex = Math.min(
     commits.length,
-    Math.ceil((scrollTop + viewportHeight) / ROW_HEIGHT) + overscan,
+    Math.ceil((top + viewportHeight) / ROW_HEIGHT) + overscan,
   );
   const visibleCommits = commits.slice(startIndex, endIndex);
 
@@ -244,35 +342,28 @@ export function LogApp() {
     for (let i = 0; i < visibleCommits.length; i++) {
       if (visibleCommits[i].dag.maxLanes > m) m = visibleCommits[i].dag.maxLanes;
     }
-    return Math.min(m, 10);
+    return m;
   }, [visibleCommits]);
 
-  const updateFilter = (patch: Partial<GitLogFilter>) => {
+  const updateFilter = (patch: Partial<GitLogFilter>, debounce = false) => {
     if (!state) return;
-    const next: GitLogFilter = { ...state.filter, ...patch };
-    vscode.postMessage({ type: 'setFilter', filter: next });
-  };
-
-  const handleSearchInput = (val: string) => {
-    setSearchText(val);
-    if (searchDebounce.current) window.clearTimeout(searchDebounce.current);
-    searchDebounce.current = window.setTimeout(() => {
-      updateFilter({ search: val });
-    }, 240);
-  };
-
-  const handlePathInput = (val: string) => {
-    setPathText(val);
-    if (pathDebounce.current) window.clearTimeout(pathDebounce.current);
-    pathDebounce.current = window.setTimeout(() => {
-      updateFilter({ path: val });
-    }, 260);
+    cancelFilter();
+    const filter = { ...state.filter, search: searchText, path: pathText, ...patch };
+    const send = () => {
+      filterTimer.current = null;
+      vscode.postMessage({ type: 'setFilter', filter });
+    };
+    if (debounce) filterTimer.current = window.setTimeout(send, 240);
+    else send();
   };
 
   const jumpToCommit = (hash: string) => {
+    setBatch([]);
+    setFold(false);
     setSelectedUncommitted(false);
     setCompareHash(null);
     setRangeDetail(null);
+    setPane('commits');
     setSelectedHash(hash);
     setFlashHash(hash);
     setTimeout(() => setFlashHash(null), 1500);
@@ -282,18 +373,63 @@ export function LogApp() {
   const selectCommitRow = (commit: GitLogCommitRow, e: MouseEvent) => {
     setSelectedUncommitted(false);
     setFilesFocused(false);
-    if ((e.ctrlKey || e.metaKey) && selectedHash && selectedHash !== commit.hash) {
-      setCompareHash(commit.hash);
-      vscode.postMessage({ type: 'compareCommits', hashA: commit.hash, hashB: selectedHash });
-      return;
+    setPane('commits');
+    let hashes = [commit.hash];
+    if (selectedHash && !selectedUncommitted) {
+      if (e.shiftKey) {
+        const rows = state?.commits ?? commits;
+        const start = rows.findIndex((c) => c.hash === selectedHash);
+        const end = rows.indexOf(commit);
+        if (start >= 0 && end >= 0) {
+          const range = rows.slice(Math.min(start, end), Math.max(start, end) + 1);
+          if (range.some((c) => counts.has(c.hash))) setFold(false);
+          hashes = [selectedHash, ...range.map((c) => c.hash).filter((h) => h !== selectedHash)];
+        }
+      } else if (e.ctrlKey || e.metaKey) {
+        const previous = batch.length ? batch : [selectedHash];
+        hashes = previous.includes(commit.hash)
+          ? previous.filter((h) => h !== commit.hash) : [...previous, commit.hash];
+      }
     }
-    setCompareHash(null);
+    const primary = hashes[0] ?? commit.hash;
+    setBatch(hashes.length > 1 ? hashes : []);
     setRangeDetail(null);
-    setSelectedHash(commit.hash);
-    vscode.postMessage({ type: 'selectCommit', hash: commit.hash });
+    setSelectedHash(primary);
+    if (hashes.length === 2) {
+      setCompareHash(hashes[1]);
+      vscode.postMessage({ type: 'compareCommits', hashA: hashes[1], hashB: primary });
+    } else {
+      setCompareHash(null);
+      if (hashes.length <= 1 || primary !== selectedHash || commitDetail?.hash !== primary) {
+        vscode.postMessage({ type: 'selectCommit', hash: primary });
+      }
+    }
+  };
+
+  const openBatchMenu = (e: MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!state?.activeRepoId || batch.length < 2) return;
+    const repoId = state.activeRepoId;
+    const item = (label: string, action: BatchAction) => ({
+      label, action: () => vscode.postMessage({ type: 'batch', repoId, hashes: batch, action }),
+    });
+    const items: ContextMenuState['items'] = [
+      item('查看累计变更', 'diff'), item('导出所选补丁…', 'export'), 'sep',
+      item('复制全部提交号', 'hashes'), item('复制完整提交说明', 'messages'), 'sep',
+      item('批量 Cherry-pick…', 'cherry-pick'), item('批量 Revert…', 'revert'),
+      item('合并为一个提交…', 'squash'),
+    ];
+    setMenu({
+      items, x: Math.max(4, Math.min(e.clientX, window.innerWidth - 200)),
+      y: Math.max(4, Math.min(e.clientY, window.innerHeight - 238)),
+    });
   };
 
   const openCommitContextMenu = (commit: GitLogCommitRow, e: MouseEvent) => {
+    if (!state?.activeRepoId) return;
+    const repoId = state.activeRepoId;
+    if (batchSet.has(commit.hash)) return openBatchMenu(e);
     e.preventDefault();
     e.stopPropagation();
     const items: ContextMenuState['items'] = [
@@ -304,6 +440,19 @@ export function LogApp() {
       {
         label: '从此提交新建分支...',
         action: () => vscode.postMessage({ type: 'createBranch', hash: commit.hash }),
+      },
+      'sep',
+      {
+        label: '从此提交开始交互式变基…',
+        action: () => vscode.postMessage({ type: 'prepareRebase', repoId, hash: commit.hash }),
+      },
+      {
+        label: '修正此提交 (Fixup / Squash)…',
+        action: () => vscode.postMessage({ type: 'createFixup', repoId, hash: commit.hash }),
+      },
+      {
+        label: '修改提交说明 (Reword)…',
+        action: () => vscode.postMessage({ type: 'prepareRebase', repoId, hash: commit.hash, reword: true }),
       },
       'sep',
       {
@@ -331,6 +480,10 @@ export function LogApp() {
       {
         label: '创建标签 (Tag)...',
         action: () => vscode.postMessage({ type: 'createTag', hash: commit.hash }),
+      },
+      {
+        label: '导出此提交补丁…',
+        action: () => vscode.postMessage({ type: 'exportCommit', repoId, hash: commit.hash }),
       },
       {
         label: '与当前工作区对比',
@@ -410,13 +563,13 @@ export function LogApp() {
         state.filter.branch ||
         state.filter.author ||
         state.filter.date !== 'all' ||
-        state.filter.path),
+        state.filter.path || state.filter.excludedRefs?.length),
   );
 
   const clearAllFilters = () => {
     setSearchText('');
     setPathText('');
-    updateFilter({ search: '', branch: '', author: '', date: 'all', path: '' });
+    updateFilter({ search: '', branch: '', author: '', date: 'all', path: '', excludedRefs: [] });
   };
 
   if (!state) {
@@ -447,8 +600,8 @@ export function LogApp() {
         : 'empty';
 
   return (
+    <ReferenceProvider values={state.autolinks}>
     <div class="wg-log-root">
-      {/* Single-row flat filter bar */}
       <div class="wg-log-toolbar">
         {state.repos.length > 1 && (
           <DropdownSelect
@@ -459,7 +612,10 @@ export function LogApp() {
             searchPlaceholder="筛选仓库..."
             title="切换 Git 仓库"
             minMenuWidth={180}
-            onChange={(repoId) => vscode.postMessage({ type: 'selectRepo', repoId })}
+            onChange={(repoId) => {
+              cancelFilter();
+              vscode.postMessage({ type: 'selectRepo', repoId });
+            }}
           />
         )}
 
@@ -469,7 +625,10 @@ export function LogApp() {
             type="text"
             placeholder="按说明或提交号筛选"
             value={searchText}
-            onInput={(e) => handleSearchInput((e.currentTarget as HTMLInputElement).value)}
+            onInput={(e) => {
+              setSearchText(e.currentTarget.value);
+              updateFilter({ search: e.currentTarget.value }, true);
+            }}
           />
           {searchText && (
             <button
@@ -525,7 +684,10 @@ export function LogApp() {
               type="text"
               placeholder="路径"
               value={pathText}
-              onInput={(e) => handlePathInput((e.currentTarget as HTMLInputElement).value)}
+              onInput={(e) => {
+                setPathText(e.currentTarget.value);
+                updateFilter({ path: e.currentTarget.value }, true);
+              }}
             />
             {pathText && (
               <button
@@ -553,8 +715,37 @@ export function LogApp() {
           )}
         </div>
 
+        <div class="wg-log-views" role="group" aria-label="日志视图">
+          <button aria-pressed={pane === 'branches'} onClick={() => setPane('branches')}>分支</button>
+          <button aria-pressed={pane === 'commits'} onClick={() => setPane('commits')}>提交</button>
+          <button aria-pressed={pane === 'detail'} onClick={() => setPane('detail')}>详情</button>
+        </div>
         <div class="wg-log-toolbar-right">
           <span class="wg-commit-count">{countLabel}</span>
+          <button
+            class="wg-icon-btn"
+            title="提交图选项"
+            aria-pressed={fold || !!state.filter.excludedRefs?.length}
+            onClick={(e) => {
+              e.stopPropagation();
+              setMenu({
+                x: Math.max(4, e.clientX - 180), y: e.clientY + 8,
+                items: [
+                  { label: fold ? '展开全部提交' : '折叠连续的直线历史', action: () => {
+                    setFold(!fold);
+                    setBatch([]);
+                    setCompareHash(null);
+                    setExpanded(new Set());
+                  } },
+                  { label: '排除分支…', action: () => vscode.postMessage({ type: 'pickExcludedBranches' }) },
+                  'sep',
+                  { label: '从历史恢复点创建分支…', action: () => {
+                    if (state.activeRepoId) vscode.postMessage({ type: 'recoverHistory', repoId: state.activeRepoId });
+                  } },
+                ],
+              });
+            }}
+          ><i class="codicon codicon-git-branch" /></button>
           <button
             class="wg-icon-btn"
             title="刷新日志"
@@ -566,11 +757,11 @@ export function LogApp() {
         </div>
       </div>
 
-      {state.loading && <div class="wg-busy-bar" />}
+      {(state.loading || rebaseBusy) && <div class="wg-busy-bar" />}
 
       {/* Main 3-column layout */}
-      <div class="wg-log-panes">
-        <div style={{ width: `${leftWidth}px`, flexShrink: 0, height: '100%' }}>
+      <div class="wg-log-panes" data-pane={pane}>
+        <div class="wg-branches-pane" style={{ width: leftWidth }}>
           <BranchSidebar
             refs={state.refs}
             activeBranchFilter={state.filter.branch}
@@ -611,11 +802,33 @@ export function LogApp() {
 
         {/* Center column: Uncommitted row + Virtualized DAG */}
         <div class="wg-log-center">
+          {(trace || (!!state.filter.excludedRefs?.length && !state.filter.branch)) && (
+            <div class="wg-graph-filters">
+              {trace && <button title="清除高亮" onClick={() => setTrace(null)}>
+                高亮 {trace.name} ×
+              </button>}
+              {!!state.filter.excludedRefs?.length && !state.filter.branch &&
+                <button title={state.filter.excludedRefs.join('\n')} onClick={() => updateFilter({ excludedRefs: [] })}>
+                  已排除 {state.filter.excludedRefs.length} 个分支 ×
+                </button>}
+            </div>
+          )}
+          {batch.length > 1 && (
+            <div class="wg-graph-filters wg-batch-toolbar">
+              <button disabled={rebaseBusy} onClick={openBatchMenu}>
+                已选 {batch.length} 条 · 批量操作 <i class="codicon codicon-chevron-down" />
+              </button>
+              <button title="取消多选 (Esc)" onClick={() => { setBatch([]); setCompareHash(null); }}>
+                <i class="codicon codicon-close" />
+              </button>
+            </div>
+          )}
           {state.uncommittedCount > 0 && (
             <div
               class={`wg-uncommitted-row ${selectedUncommitted ? 'selected' : ''}`}
               onClick={() => {
                 setSelectedUncommitted(true);
+                setBatch([]);
                 setCompareHash(null);
               }}
               onDblClick={() => vscode.postMessage({ type: 'openWorkingDiff' })}
@@ -638,10 +851,23 @@ export function LogApp() {
               <div class="wg-vlist-spacer" style={{ height: `${totalHeight}px` }}>
                 {visibleCommits.map((commit, offset) => {
                   const rowIndex = startIndex + offset;
-                  const isSelected = !selectedUncommitted && selectedHash === commit.hash;
+                  const isSelected = !selectedUncommitted && (selectedHash === commit.hash ||
+                    (batch.length > 2 && batchSet.has(commit.hash)));
                   const isCompareSecondary = !selectedUncommitted && compareHash === commit.hash;
                   const isFlashing = flashHash === commit.hash;
 
+                  const folded = counts.get(commit.hash);
+                  if (folded) return (
+                    <button
+                      class="wg-commit-row wg-folded"
+                      style={{ transform: `translateY(${rowIndex * ROW_HEIGHT}px)` }}
+                      key={commit.hash}
+                      onClick={() => setExpanded((prev) => new Set(prev).add(commit.hash))}
+                    >
+                      <DagCell dag={commit.dag} widthLanes={visibleMaxLanes} isMerge={false} isSelected={false} />
+                      <i class="codicon codicon-unfold" /> 展开 {folded} 个提交
+                    </button>
+                  );
                   const mergedRefs = mergeRefBadges(commit.refs);
                   const shownRefs = mergedRefs.slice(0, 2);
                   const hiddenCount = mergedRefs.length - shownRefs.length;
@@ -651,9 +877,9 @@ export function LogApp() {
                       key={commit.hash}
                       class={`wg-commit-row ${isSelected ? 'selected' : ''} ${
                         isCompareSecondary ? 'compare-secondary' : ''
-                      } ${isFlashing ? 'highlighted' : ''}`}
+                      } ${isFlashing ? 'highlighted' : ''} ${traced?.has(commit.hash) ? 'traced' : ''}`}
                       style={{ transform: `translateY(${rowIndex * ROW_HEIGHT}px)` }}
-                      title={`${commit.shortHash} · ${commit.subject}\n${commit.author} · ${commit.relativeTime}`}
+                      title={`${commit.shortHash} · ${commit.subject}\n${commit.author} · ${commit.relativeTime}\nShift 连选 · Ctrl / ⌘ 多选`}
                       onClick={(e) => selectCommitRow(commit, e)}
                       onDblClick={() =>
                         vscode.postMessage({ type: 'openCommitDiff', hash: commit.hash })
@@ -674,7 +900,7 @@ export function LogApp() {
                           commit.refs.some((r) => r.isCurrent) ? ' head' : ''
                         }`}
                       >
-                        {commit.subject}
+                        <References text={commit.subject} />
                       </div>
 
                       {/* Ref badges right-aligned before author */}
@@ -688,7 +914,13 @@ export function LogApp() {
                                 class={`wg-badge wg-badge-${r.isCurrent ? 'current' : r.type}${
                                   isShort ? ' wg-badge-short' : ''
                                 }`}
-                                title={r.syncedRemote ? `${r.name} (${r.syncedRemote})` : r.name}
+                                title={`${r.name}${r.syncedRemote ? ` (${r.syncedRemote})` : ''} · 单击高亮可达历史`}
+                                onDblClick={(e) => e.stopPropagation()}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setTrace(trace?.hash === commit.hash && trace.name === r.name
+                                    ? null : { hash: commit.hash, name: r.name });
+                                }}
                               >
                                 {r.type === 'remote' && <i class="codicon codicon-cloud" />}
                                 {r.type === 'tag' && <i class="codicon codicon-tag" />}
@@ -762,15 +994,23 @@ export function LogApp() {
           onMouseDown={() => setDragging('right')}
         />
 
-        <div style={{ width: `${rightWidth}px`, flexShrink: 0, height: '100%' }}>
+        <div class="wg-detail-pane" style={{ width: rightWidth }}>
           <CommitDetailPane
             mode={detailMode}
-            commitDetail={commitDetail}
-            rangeDetail={rangeDetail}
+            summary={detailMode === 'commit' ? selectedRow : undefined}
+            commitDetail={
+              detailMode === 'commit' && commitDetail?.hash === selectedHash ? commitDetail : null
+            }
+            rangeDetail={
+              rangeDetail?.fromHash === compareHash && rangeDetail?.toHash === selectedHash
+                ? rangeDetail
+                : null
+            }
             uncommittedFiles={state.uncommittedFiles}
             filesFocused={filesFocused}
             onCopyText={(text) => vscode.postMessage({ type: 'copyText', text })}
             onJumpCommit={jumpToCommit}
+            onPickFile={(hash, path) => vscode.postMessage({ type: 'pickFile', repoId: state.activeRepoId!, hash, path })}
             onOpenCommitDiff={(hash, focusPath) =>
               vscode.postMessage({ type: 'openCommitDiff', hash, focusPath })
             }
@@ -783,6 +1023,15 @@ export function LogApp() {
           />
         </div>
       </div>
+
+      {plan && (
+        <RebaseEditor
+          plan={plan}
+          busy={rebaseBusy}
+          close={() => setPlan(null)}
+          apply={(steps) => vscode.postMessage({ type: 'applyRebase', repoId: state.activeRepoId!, steps })}
+        />
+      )}
 
       {menu && (
         <div
@@ -811,5 +1060,6 @@ export function LogApp() {
 
       {toast && <div class={`wg-toast ${toast.level}`}>{toast.text}</div>}
     </div>
+    </ReferenceProvider>
   );
 }

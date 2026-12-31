@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { laneStep } from '../../../src/shared/graph';
 import type {
   CommitWebviewMessage,
   DagRowLayout,
@@ -124,10 +125,6 @@ const LANE_PALETTE = [
   'var(--wg-dag-7, #75beff)',
 ];
 
-function laneX(lane: number): number {
-  return LEFT_PAD + lane * LANE_WIDTH;
-}
-
 function laneColor(idx: number): string {
   return LANE_PALETTE[((idx % LANE_PALETTE.length) + LANE_PALETTE.length) % LANE_PALETTE.length];
 }
@@ -228,6 +225,7 @@ function buildTimelinePills(commit: GitLogCommitRow): TimelinePill[] {
 
 function TimelineGraphCell({
   dag,
+  step,
   isHead,
   isMerge,
   rowIdx,
@@ -235,6 +233,7 @@ function TimelineGraphCell({
   baseLane,
 }: {
   dag: DagRowLayout;
+  step: number;
   isHead: boolean;
   isMerge: boolean;
   rowIdx: number;
@@ -242,10 +241,10 @@ function TimelineGraphCell({
   baseLane: number;
 }) {
   const cy = ROW_HEIGHT / 2;
+  const laneX = (lane: number) => LEFT_PAD + lane * step;
   const cx = laneX(dag.lane);
   // Size tightly per row so linear commits sit right next to the rail with zero wasted gap
-  const rowLanes = Math.max(1, Math.min(6, dag.maxLanes));
-  const svgWidth = LEFT_PAD * 2 + (rowLanes - 1) * LANE_WIDTH;
+  const svgWidth = Math.ceil(LEFT_PAD * 2 + (dag.maxLanes - 1) * step);
 
   const isOnBaseSegment = baseIdx >= 0 && rowIdx >= baseIdx && dag.lane === baseLane;
   const nodeColor = isOnBaseSegment ? COLOR_BASE : laneColor(dag.colorIndex);
@@ -435,6 +434,9 @@ export function TimelinePane({
     );
   }, [commits, queryLower]);
 
+  const step = useMemo(() => laneStep(
+    visibleCommits.reduce((max, c) => Math.max(max, c.dag.maxLanes), 1), 6, LANE_WIDTH,
+  ), [visibleCommits]);
   const { baseIdx, baseLane } = useMemo(() => {
     if (queryLower || timeline.branchScope !== 'auto' || !timeline.baseCommitHash) {
       return { baseIdx: -1, baseLane: 0 };
@@ -733,6 +735,7 @@ export function TimelinePane({
                   >
                     <TimelineGraphCell
                       dag={commit.dag}
+                      step={step}
                       isHead={isHead}
                       isMerge={isMerge}
                       rowIdx={rowIdx}

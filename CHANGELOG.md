@@ -5,6 +5,29 @@ All notable changes to **GitSlate** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- Named changelists with independent drafts, drag-and-drop moves and per-hunk assignments within one file.
+- Sidebar hunk previews and actions, isolated list stashes, local shelves with selective cross-branch restore, binary patch import/export and single-file cherry-pick to the index.
+- Pinned primary graph lanes, branch highlighting, folding, branch exclusions and multi-commit actions with ordered previews and recovery branches.
+- Merged-branch cleanup previews, submodule management, optional rebase autostash, custom HTTPS issue links and commit body wrapping.
+- Editor hover diffs, visible-range file blame, age/author/commit heatmaps and opt-in Git CodeLens.
+- Previous/next file revisions, a revision picker and comparisons against branches, tags, commits and other worktrees.
+- Issue and pull request references, selected-line permalinks, branch links and Markdown sharing for GitHub, GitLab and Gitee.
+- Git Log interactive rebase with reorder, reword, squash, fixup, drop, preview, remote history warnings and local recovery refs.
+
+### Changed
+- Git Log adapts to one, two or three columns. Narrow diff views open the file list on demand, and settings categories fit into two rows.
+
+### Fixed
+- Checked branch and HEAD before submitting a changelist and protected in-progress Git operations.
+- Reported autostash restore conflicts even when Git returned success. Restricted shelf comparisons to the saved files.
+- Kept dense graph nodes visible and recalculated the visible log window when folding or filtering deep history.
+- Kept drafts tied to their repository during refreshes and prevented progress bars from moving the content.
+- Cancelled stale log queries, kept search and path filters in sync, and preserved scroll position when refreshing the same diff.
+- Combined the inline blame and diff hovers into one card. Line history keeps the previous preview visible while loading, cancels stale requests and wraps long lines.
+
 ## [0.8.0] - 2026-12-31
 
 ### Added

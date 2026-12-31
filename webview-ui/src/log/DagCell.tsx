@@ -1,3 +1,4 @@
+import { laneStep } from '../../../src/shared/graph';
 import type { DagRowLayout } from '../../../src/shared/protocol';
 
 const LANE_COLORS = [
@@ -14,10 +15,6 @@ const LANE_COLORS = [
 export const ROW_HEIGHT = 24;
 const LANE_WIDTH = 12;
 const LEFT_PAD = 10;
-
-function laneX(lane: number): number {
-  return LEFT_PAD + lane * LANE_WIDTH;
-}
 
 function colorOf(idx: number): string {
   return LANE_COLORS[((idx % LANE_COLORS.length) + LANE_COLORS.length) % LANE_COLORS.length];
@@ -36,6 +33,8 @@ export function DagCell({
   isMerge: boolean;
   isSelected: boolean;
 }) {
+  const step = laneStep(Math.max(widthLanes, dag.maxLanes), 10, LANE_WIDTH);
+  const laneX = (lane: number) => LEFT_PAD + lane * step;
   const cy = ROW_HEIGHT / 2;
   const cx = laneX(dag.lane);
   const clampedLanes = Math.max(1, Math.min(10, Math.max(widthLanes, dag.maxLanes)));

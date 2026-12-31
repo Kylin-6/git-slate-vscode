@@ -18,6 +18,7 @@ import {
   type SettingsPanelSnapshot,
   type SettingsScope,
 } from '../../../src/shared/settings';
+import { parseAutoLink } from '../../../src/shared/references';
 import { getVsCodeApi } from '../common/vscodeApi';
 
 const vscode = getVsCodeApi<SettingsWebviewMessage>();
@@ -103,6 +104,25 @@ const SETTING_DEFINITIONS: readonly SettingDefinition[] = [
         { value: 'staged', label: '传统暂存区' },
       ],
     },
+  },
+  {
+    key: 'commit.wrapColumn',
+    category: 'sidebar',
+    title: '提交正文自动换行',
+    description: '提交时按指定列宽换行，标题、代码块和尾注保持原样。中文字符占两列。0 关闭，启用时最少 20 列。',
+    keywords: 'wrap commit message 提交 换行 正文',
+    control: {
+      kind: 'number', min: 0, max: 120, unit: '列',
+      presets: [{ value: 0, label: '关闭' }, { value: 72, label: '72 列' }, { value: 80, label: '80 列' }],
+    },
+  },
+  {
+    key: 'autolinks',
+    category: 'sidebar',
+    title: '自定义工单链接',
+    description: '每项填写「正则 => HTTPS 地址」。$0 是完整匹配，$1 是第一捕获组。支持短标识符，最多 20 条规则。',
+    keywords: 'autolink jira issue regex 工单 正则 链接',
+    control: { kind: 'stringList', placeholder: 'TASK-(\\d+) => https://example.org/tickets/$1' },
   },
   {
     key: 'sidebar.defaultViewMode',
@@ -207,6 +227,22 @@ const SETTING_DEFINITIONS: readonly SettingDefinition[] = [
     title: '启用行内 Git Blame',
     description: '在编辑器当前光标行尾淡灰显示最近修改信息，悬停可快速查看提交差异、打开文件透视或在日志中定位。',
     keywords: 'blame inline 行内 作者 提交信息 开关',
+    control: { kind: 'boolean' },
+  },
+  {
+    key: 'inlineBlame.hoverDiff',
+    category: 'blame',
+    title: '悬停差异预览',
+    description: '悬停当前行时按需显示代码差异和词级变化。',
+    keywords: 'blame hover diff codelens 函数 归属',
+    control: { kind: 'boolean' },
+  },
+  {
+    key: 'codeLens.enabled',
+    category: 'blame',
+    title: '函数与类型 CodeLens',
+    description: '在函数与类型上方显示最近修改和贡献者，点击查看历史。',
+    keywords: 'blame hover diff codelens 函数 归属',
     control: { kind: 'boolean' },
   },
   {
@@ -635,17 +671,22 @@ function GitPathControl({
 }
 
 function StringListControl({
+  autolinks,
   items,
   placeholder,
   onChange,
 }: {
+  autolinks: boolean;
   items: string[];
   placeholder: string;
   onChange: (next: string[]) => void;
 }) {
   const [draft, setDraft] = useState('');
 
+  const invalid = autolinks && draft.trim() && !parseAutoLink(draft.trim());
+  const full = autolinks && items.length >= 20;
   const addItem = () => {
+    if (invalid || full) return;
     const trimmed = draft.trim();
     if (!trimmed) return;
     if (!items.includes(trimmed)) {
@@ -662,7 +703,7 @@ function StringListControl({
     <div class="wg-set-list-wrap">
       <div class="wg-set-chip-list">
         {items.length === 0 ? (
-          <span class="wg-set-list-empty">当前未配置自动复制项</span>
+          <span class="wg-set-list-empty">{autolinks ? '当前仅识别内置的工单和合并请求引用' : '当前未配置自动复制项'}</span>
         ) : (
           items.map((item) => (
             <span key={item} class="wg-set-chip">
@@ -696,13 +737,15 @@ function StringListControl({
         <button
           type="button"
           class="wg-set-action-btn"
-          disabled={!draft.trim()}
+          disabled={!draft.trim() || !!invalid || full}
           onClick={addItem}
         >
           <i class="codicon codicon-add" />
           <span>添加</span>
         </button>
       </div>
+      {invalid && <span class="wg-stat-del">请检查正则、HTTPS 地址和捕获组。请使用简单规则，避免重复分组。</span>}
+      {full && <span class="wg-set-list-empty">最多可添加 20 条规则</span>}
     </div>
   );
 }
@@ -957,6 +1000,7 @@ export function SettingsApp() {
             <button
               type="button"
               class="wg-set-header-btn"
+              aria-label="打开设置 JSON"
               title={`在编辑器中打开${scope === 'workspace' ? '工作区' : '用户'} settings.json`}
               onClick={() => vscode.postMessage({ type: 'openNativeJson', scope })}
             >
@@ -967,6 +1011,7 @@ export function SettingsApp() {
             <button
               type="button"
               class="wg-set-header-btn danger"
+              aria-label="恢复默认设置"
               disabled={modifiedByCategory.all === 0}
               title={`清除${scope === 'workspace' ? '当前工作区' : '全局'}所有自定义设置并恢复默认`}
               onClick={() => vscode.postMessage({ type: 'resetAll', scope })}
@@ -983,7 +1028,7 @@ export function SettingsApp() {
             ref={searchInputRef}
             type="text"
             class="wg-set-search-input"
-            placeholder="搜索设置项、功能名称或配置键（例如 blame、diff、worktree、git.path）…"
+            placeholder="搜索设置、功能或配置键…"
             value={searchQuery}
             onInput={(e) => setSearchQuery((e.currentTarget as HTMLInputElement).value)}
             onKeyDown={(e) => {
@@ -1260,6 +1305,7 @@ export function SettingsApp() {
 
                             {def.control.kind === 'stringList' && (
                               <StringListControl
+                                autolinks={def.key === 'autolinks'}
                                 items={val as string[]}
                                 placeholder={def.control.placeholder}
                                 onChange={(next) =>

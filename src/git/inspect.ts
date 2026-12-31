@@ -199,7 +199,7 @@ export interface FileHistoryPageResult {
 export async function getFileHistoryPage(
   repoRoot: string,
   relPath: string,
-  options: { limit?: number; skip?: number; signal?: AbortSignal } = {},
+  options: { limit?: number; skip?: number; signal?: AbortSignal; revision?: string } = {},
 ): Promise<FileHistoryPageResult> {
   const limit = options.limit ?? 50;
   const skip = options.skip ?? 0;
@@ -216,6 +216,7 @@ export async function getFileHistoryPage(
       '--raw',
       '--numstat',
       '-z',
+      ...(options.revision ? [options.revision] : []),
       '--',
       relPath,
     ],

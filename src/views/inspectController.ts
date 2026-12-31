@@ -243,6 +243,7 @@ export class InspectController implements vscode.Disposable {
       if (!editor || editor.document.uri.scheme !== 'file') {
         if (this.activeFile) return;
       }
+      this.cancelLineHistory();
       this.activeFile = null;
       this.lineBlame = null;
       this.selectedCommitHash = null;
@@ -264,6 +265,13 @@ export class InspectController implements vscode.Disposable {
     const isSameFile =
       nextFile.repoRoot === this.activeFile?.repoRoot && nextFile.relPath === this.activeFile.relPath;
 
+    if (
+      !isSameFile || forceReload ||
+      sel.start !== this.currentSelection.start ||
+      sel.end !== this.currentSelection.end
+    ) {
+      this.cancelLineHistory();
+    }
     this.activeFile = nextFile;
     this.currentSelection = sel;
 
@@ -304,6 +312,7 @@ export class InspectController implements vscode.Disposable {
     ) {
       return;
     }
+    this.cancelLineHistory();
     this.currentSelection = sel;
     this.updateLineBlameFast(editor);
   }
@@ -504,19 +513,23 @@ export class InspectController implements vscode.Disposable {
     }
   }
 
-  async loadLineHistory(startLine?: number, endLine?: number): Promise<void> {
-    if (!this.activeFile) return;
-
-    const start = startLine ?? this.currentSelection.start;
-    const end = endLine ?? this.currentSelection.end;
-
+  private cancelLineHistory(): void {
     this.lineHistoryAbort?.abort();
+    this.lineHistoryAbort = undefined;
+    this.loadingLineHistory = false;
+  }
+
+  async loadLineHistory(startLine?: number, endLine?: number): Promise<void> {
+    if (!this.activeFile || this.loadingLineHistory) return;
+    const { start, end } = this.currentSelection;
+    // A debounced message can arrive after the editor has already moved.
+    if (startLine !== undefined && startLine !== start) return;
+    if (endLine !== undefined && endLine !== end) return;
+
     const ctrl = new AbortController();
     this.lineHistoryAbort = ctrl;
 
-    this.lineHistoryRange = { start, end };
     this.loadingLineHistory = true;
-    this.lineHistoryError = null;
     this.onDidChange();
 
     try {
@@ -529,12 +542,15 @@ export class InspectController implements vscode.Disposable {
       );
       if (ctrl.signal.aborted) return;
       this.lineHistory = entries;
+      this.lineHistoryError = null;
     } catch (err) {
       if ((err as Error)?.name === 'AbortError' || ctrl.signal.aborted) return;
       this.lineHistory = [];
       this.lineHistoryError = err instanceof Error ? err.message : String(err);
     } finally {
       if (!ctrl.signal.aborted) {
+        this.lineHistoryRange = { start, end };
+        this.lineHistoryAbort = undefined;
         this.loadingLineHistory = false;
         this.onDidChange();
       }

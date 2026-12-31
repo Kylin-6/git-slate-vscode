@@ -12,6 +12,8 @@ export type SettingsScope = 'global' | 'workspace';
 
 export interface GitSlateSettings {
   commitMode: CommitMode;
+  'commit.wrapColumn': number;
+  autolinks: string[];
   'sidebar.defaultViewMode': FileViewMode;
   'sidebar.activityBadge': ActivityBadgeMode;
   'sidebar.showWorktrees': boolean;
@@ -23,6 +25,8 @@ export interface GitSlateSettings {
   'graph.colorTheme': BranchColorThemeId;
 
   'inlineBlame.enabled': boolean;
+  'inlineBlame.hoverDiff': boolean;
+  'codeLens.enabled': boolean;
   'inlineBlame.format': BlameDisplayFormat;
   'inlineBlame.dateFormat': BlameDateFormat;
   'inlineBlame.maxSummaryLength': number;
@@ -52,6 +56,8 @@ export type SettingKey = keyof GitSlateSettings;
 
 export const DEFAULT_SETTINGS: GitSlateSettings = {
   commitMode: 'changelist',
+  'commit.wrapColumn': 0,
+  autolinks: [],
   'sidebar.defaultViewMode': 'flat',
   'sidebar.activityBadge': 'all',
   'sidebar.showWorktrees': true,
@@ -63,6 +69,8 @@ export const DEFAULT_SETTINGS: GitSlateSettings = {
   'graph.colorTheme': 'adaptive',
 
   'inlineBlame.enabled': true,
+  'inlineBlame.hoverDiff': true,
+  'codeLens.enabled': false,
   'inlineBlame.format': 'full',
   'inlineBlame.dateFormat': 'short',
   'inlineBlame.maxSummaryLength': 64,
@@ -130,6 +138,8 @@ export function sanitizeSettingValue<K extends SettingKey>(
   raw: unknown,
 ): GitSlateSettings[K] {
   switch (key) {
+    case 'commit.wrapColumn':
+      return (Number(raw) > 0 ? clampInt(raw, 20, 120, 0) : 0) as GitSlateSettings[K];
     case 'commitMode':
       return pickEnum(raw, ['changelist', 'staged'] as const, DEFAULT_SETTINGS.commitMode) as GitSlateSettings[K];
     case 'sidebar.defaultViewMode':
@@ -150,6 +160,10 @@ export function sanitizeSettingValue<K extends SettingKey>(
       return pickEnum(raw, ['auto', 'all', 'current'] as const, DEFAULT_SETTINGS['timeline.defaultScope']) as GitSlateSettings[K];
     case 'graph.colorTheme':
       return pickEnum(raw, BRANCH_COLOR_THEME_IDS, DEFAULT_SETTINGS['graph.colorTheme']) as GitSlateSettings[K];
+    case 'inlineBlame.hoverDiff':
+      return (typeof raw === 'boolean' ? raw : DEFAULT_SETTINGS[key]) as GitSlateSettings[K];
+    case 'codeLens.enabled':
+      return (typeof raw === 'boolean' ? raw : DEFAULT_SETTINGS[key]) as GitSlateSettings[K];
     case 'inlineBlame.enabled':
       return (typeof raw === 'boolean' ? raw : DEFAULT_SETTINGS['inlineBlame.enabled']) as GitSlateSettings[K];
     case 'inlineBlame.format':
@@ -184,9 +198,10 @@ export function sanitizeSettingValue<K extends SettingKey>(
       return pickEnum(raw, ['default', 'rebase', 'ff-only'] as const, DEFAULT_SETTINGS['sync.pullStrategy']) as GitSlateSettings[K];
     case 'sync.autoFetchIntervalMinutes':
       return clampInt(raw, 0, 120, DEFAULT_SETTINGS['sync.autoFetchIntervalMinutes']) as GitSlateSettings[K];
+    case 'autolinks':
     case 'worktree.copyIgnoredFiles': {
       if (!Array.isArray(raw)) {
-        return [...DEFAULT_SETTINGS['worktree.copyIgnoredFiles']] as GitSlateSettings[K];
+        return [...(key === 'autolinks' ? DEFAULT_SETTINGS.autolinks : DEFAULT_SETTINGS['worktree.copyIgnoredFiles'])] as GitSlateSettings[K];
       }
       const cleaned = Array.from(
         new Set(
@@ -216,7 +231,7 @@ export function settingValuesEqual<K extends SettingKey>(
   a: GitSlateSettings[K],
   b: GitSlateSettings[K],
 ): boolean {
-  if (key === 'worktree.copyIgnoredFiles') {
+  if (key === 'worktree.copyIgnoredFiles' || key === 'autolinks') {
     const arrA = a as string[];
     const arrB = b as string[];
     return arrA.length === arrB.length && arrA.every((v, i) => v === arrB[i]);

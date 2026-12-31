@@ -179,13 +179,13 @@
   display: none;
 }
 
-@container (min-width: 320px) {
+@container (min-width: 332px) {
   .wg-tl-label-wide {
     display: inline;
   }
 }
 
-@container (max-width: 245px) {
+@container (max-width: 285px) {
   .wg-tl-btn-label {
     display: none;
   }

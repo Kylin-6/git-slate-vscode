@@ -8,7 +8,7 @@ import type {
   GitLogRefBadge,
   RangeCompareDetail,
 } from '../shared/protocol.js';
-import { computeDagLayout } from './dag.js';
+import { computeDagLayout, type BranchTips } from './dag.js';
 import { runGit } from './runner.js';
 import { parseNumstatZ } from './status.js';
 import {
@@ -45,7 +45,7 @@ export function parseDecorationRefs(decorateRaw: string): GitLogRefBadge[] {
       const remoteName = part.slice('refs/remotes/'.length);
       if (remoteName.endsWith('/HEAD')) continue;
       badges.push({ name: remoteName, type: 'remote' });
-    } else if (part.startsWith('refs/stash')) {
+    } else if (part.startsWith('refs/stash') || part.startsWith('refs/gitslate/')) {
       continue;
     } else if (part.includes('/')) {
       if (part.endsWith('/HEAD')) continue;
@@ -122,7 +122,7 @@ export interface CommitLogPageResult {
 export async function getCommitLogPage(
   repoRoot: string,
   filter: GitLogFilter,
-  options: { limit?: number; skip?: number; includeTotalCount?: boolean | 'defer'; signal?: AbortSignal } = {},
+  options: { limit?: number; skip?: number; includeTotalCount?: boolean | 'defer'; signal?: AbortSignal; tips?: BranchTips } = {},
 ): Promise<CommitLogPageResult> {
   const limit = options.limit ?? 200;
   const skip = options.skip ?? 0;
@@ -131,7 +131,10 @@ export async function getCommitLogPage(
   if (filter.branch) {
     baseFilterArgs.push(filter.branch);
   } else {
-    baseFilterArgs.push('--all');
+    for (const ref of filter.excludedRefs ?? []) {
+      if (/^refs\/(heads|remotes)\/[^*?[\s]+$/.test(ref)) baseFilterArgs.push(`--exclude=${ref}`);
+    }
+    baseFilterArgs.push('--exclude=refs/gitslate/*', '--all');
   }
 
   const trimmedSearch = filter.search.trim();
@@ -203,7 +206,9 @@ export async function getCommitLogPage(
   const parsed = parseGitLogRecords(logRes.stdout);
   const hasMore = parsed.length > limit;
   const sliced = hasMore ? parsed.slice(0, limit) : parsed;
-  const dag = computeDagLayout(sliced);
+  const filtered = !!(trimmedSearch || filter.author || filter.path || filter.date !== 'all');
+  const tips = filtered || filter.branch || filter.excludedRefs?.length ? undefined : options.tips;
+  const dag = computeDagLayout(sliced, filtered, tips);
 
   const commits: GitLogCommitRow[] = sliced.map((r, idx) => ({
     ...r,
@@ -497,6 +502,7 @@ export async function getTimelineLogPage(
     scope: 'auto' | 'all' | 'current' | string;
     upstream?: string | null;
     includeUpstream?: boolean;
+    tips?: BranchTips;
     limit?: number;
     skip?: number;
     signal?: AbortSignal;
@@ -507,7 +513,7 @@ export async function getTimelineLogPage(
 
   const revArgs: string[] = [];
   if (options.scope === 'all') {
-    revArgs.push('--all');
+    revArgs.push('--exclude=refs/gitslate/*', '--all');
   } else if (options.scope === 'auto') {
     revArgs.push('HEAD');
     if (options.includeUpstream && options.upstream) {
@@ -543,7 +549,7 @@ export async function getTimelineLogPage(
   const parsed = parseGitLogRecords(logRes.stdout);
   const hasMore = parsed.length > limit;
   const sliced = hasMore ? parsed.slice(0, limit) : parsed;
-  const dag = computeDagLayout(sliced);
+  const dag = computeDagLayout(sliced, false, options.scope === 'all' ? options.tips : undefined);
 
   const commits: GitLogCommitRow[] = sliced.map((r, idx) => ({
     ...r,

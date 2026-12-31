@@ -392,11 +392,12 @@ export class RepoStore implements vscode.Disposable {
     this.abortControllers.set(repoId, ctrl);
 
     try {
-      const [status, lastCommit, stashes, branches] = await Promise.all([
+      const [status, lastCommit, stashes, branches, hasSubmodules] = await Promise.all([
         getRepoStatus(repo.root, ctrl.signal),
         getLastCommit(repo.root, ctrl.signal),
         listStashes(repo.root, ctrl.signal),
         listBranches(repo.root, ctrl.signal),
+        fs.promises.lstat(path.join(repo.root, '.gitmodules')).then((s) => s.isFile(), () => false),
       ]);
       if (ctrl.signal.aborted) {
         return undefined;
@@ -427,6 +428,7 @@ export class RepoStore implements vscode.Disposable {
         changes: status.changes,
         untracked: status.untracked,
         worktrees,
+        hasSubmodules,
         stashes,
         localBranches: branches.localBranches,
         remoteBranches: branches.remoteBranches,

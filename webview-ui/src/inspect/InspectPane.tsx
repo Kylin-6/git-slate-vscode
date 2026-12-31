@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { References } from '../common/References';
+import { useEffect, useMemo, useState } from 'preact/hooks';
 import type {
   CommitWebviewMessage,
   FileHistoryItem,
@@ -61,7 +62,7 @@ function splitPath(filePath: string): { name: string; dir: string } {
 
 export function InspectPane({ inspect, busy, postMessage, onOpenMenu }: InspectPaneProps) {
   const [chartCollapsed, setChartCollapsed] = useState(false);
-  const [lineHistCollapsed, setLineHistCollapsed] = useState(true);
+  const [lineHistCollapsed, setLineHistCollapsed] = useState(!inspect.lineHistoryRange);
   const [fileHistCollapsed, setFileHistCollapsed] = useState(false);
   const [bodyExpanded, setBodyExpanded] = useState(false);
   const [coFilesExpanded, setCoFilesExpanded] = useState(false);
@@ -71,7 +72,6 @@ export function InspectPane({ inspect, busy, postMessage, onOpenMenu }: InspectP
   const [expandedLineCommits, setExpandedLineCommits] = useState<Record<string, boolean>>({});
   const [historyFilter, setHistoryFilter] = useState('');
   const [showHistoryFilter, setShowHistoryFilter] = useState(false);
-  const lineDebounceRef = useRef<number | null>(null);
 
   const file = inspect.activeFile;
   const lineBlame = inspect.lineBlame;
@@ -98,35 +98,33 @@ export function InspectPane({ inspect, busy, postMessage, onOpenMenu }: InspectP
     setBodyExpanded(false);
   }, [activeInspectHash]);
 
+  useEffect(() => {
+    if (inspect.loadingLineHistory) setLineHistCollapsed(false);
+  }, [inspect.loadingLineHistory]);
+
+  const historyRange = inspect.lineHistoryRange;
+  const historyMatches =
+    historyRange && lineBlame &&
+    historyRange.start === lineBlame.lineStart && historyRange.end === lineBlame.lineEnd;
+
   // Debounced auto-load of Line/Selection History while the section is expanded
   useEffect(() => {
-    if (lineHistCollapsed || !file || !lineBlame) return;
-    const targetStart = lineBlame.lineStart;
-    const targetEnd = lineBlame.lineEnd;
-    if (
-      inspect.lineHistoryRange &&
-      inspect.lineHistoryRange.start === targetStart &&
-      inspect.lineHistoryRange.end === targetEnd &&
-      (inspect.lineHistory.length > 0 || inspect.loadingLineHistory)
-    ) {
-      return;
-    }
-    if (lineDebounceRef.current) window.clearTimeout(lineDebounceRef.current);
-    lineDebounceRef.current = window.setTimeout(() => {
+    if (lineHistCollapsed || !file || !lineBlame || historyMatches || inspect.loadingLineHistory) return;
+    const timer = window.setTimeout(() => {
       postMessage({
         type: 'inspectLoadLineHistory',
-        startLine: targetStart,
-        endLine: targetEnd,
+        startLine: lineBlame.lineStart,
+        endLine: lineBlame.lineEnd,
       });
-    }, 280);
-    return () => {
-      if (lineDebounceRef.current) window.clearTimeout(lineDebounceRef.current);
-    };
+    }, historyRange ? 280 : 0);
+    return () => window.clearTimeout(timer);
   }, [
     lineHistCollapsed,
-    file?.relPath,
+    file?.fsPath,
     lineBlame?.lineStart,
     lineBlame?.lineEnd,
+    historyMatches,
+    inspect.loadingLineHistory,
   ]);
 
   const historyByHash = useMemo(() => {
@@ -344,11 +342,14 @@ export function InspectPane({ inspect, busy, postMessage, onOpenMenu }: InspectP
     }
   };
 
-  const lineRangeLabel = lineBlame
-    ? lineBlame.lineStart === lineBlame.lineEnd
-      ? `L${lineBlame.lineStart}`
-      : `L${lineBlame.lineStart}-${lineBlame.lineEnd}`
-    : '';
+  const formatRange = (start: number, end: number) => start === end ? `L${start}` : `L${start}–${end}`;
+  const lineRangeLabel = lineBlame ? formatRange(lineBlame.lineStart, lineBlame.lineEnd) : '';
+  // Keep the old line number with its preview until the new result arrives.
+  const displayedRange = !lineHistCollapsed && historyRange ? historyRange : null;
+  const historyLabel = displayedRange ? formatRange(displayedRange.start, displayedRange.end) : lineRangeLabel;
+  const isSelection = displayedRange
+    ? displayedRange.end > displayedRange.start
+    : lineBlame && lineBlame.lineEnd > lineBlame.lineStart;
 
   return (
     <div class="wg-inspect-root">
@@ -534,7 +535,7 @@ export function InspectPane({ inspect, busy, postMessage, onOpenMenu }: InspectP
               </div>
 
               <div class="wg-inspect-subject" title={cardSubject}>
-                {cardSubject}
+                <References text={cardSubject} />
               </div>
 
               {inspectedHistoryItem && (
@@ -565,7 +566,7 @@ export function InspectPane({ inspect, busy, postMessage, onOpenMenu }: InspectP
               {inspectedDetail?.body && (
                 <div class="wg-inspect-body-wrap">
                   <div class={`wg-inspect-body-text${bodyExpanded ? ' expanded' : ''}`}>
-                    {inspectedDetail.body}
+                    <References text={inspectedDetail.body} />
                   </div>
                   {inspectedDetail.body.length > 90 && (
                     <button
@@ -953,29 +954,22 @@ export function InspectPane({ inspect, busy, postMessage, onOpenMenu }: InspectP
         <div class="wg-section">
           <div
             class="wg-section-header"
-            onClick={() => {
-              const nextCollapsed = !lineHistCollapsed;
-              setLineHistCollapsed(nextCollapsed);
-              if (!nextCollapsed && lineBlame) {
-                postMessage({
-                  type: 'inspectLoadLineHistory',
-                  startLine: lineBlame.lineStart,
-                  endLine: lineBlame.lineEnd,
-                });
-              }
-            }}
+            onClick={() => setLineHistCollapsed((v) => !v)}
           >
             <i
               class={`codicon ${lineHistCollapsed ? 'codicon-chevron-right' : 'codicon-chevron-down'}`}
             />
             <span class="wg-section-title">
-              {lineBlame && lineBlame.lineEnd > lineBlame.lineStart ? '选区演变' : '行历史'}
+              {isSelection ? '选区演变' : '行历史'}
             </span>
             <div class="wg-section-meta" onClick={(e) => e.stopPropagation()}>
-              {lineRangeLabel && <span class="wg-inspect-line-badge">{lineRangeLabel}</span>}
+              {!lineHistCollapsed && inspect.loadingLineHistory && historyRange && (
+                <span class="wg-lh-updating">更新中</span>
+              )}
+              {historyLabel && <span class="wg-inspect-line-badge">{historyLabel}</span>}
               {!lineHistCollapsed && (
                 <button
-                  class="wg-icon-btn"
+                  class="wg-icon-btn wg-lh-refresh"
                   title="重新追踪当前行/选区历史"
                   disabled={inspect.loadingLineHistory || !lineBlame}
                   onClick={() =>
@@ -994,16 +988,16 @@ export function InspectPane({ inspect, busy, postMessage, onOpenMenu }: InspectP
           </div>
 
           {!lineHistCollapsed && (
-            <div class="wg-line-hist-body">
-              {inspect.loadingLineHistory ? (
+            <div class="wg-line-hist-body" aria-busy={inspect.loadingLineHistory}>
+              {!historyRange ? (
                 <div class="wg-inspect-inline-hint">
-                  正在追踪 {lineRangeLabel} 的演变历史...
+                  {lineBlame || inspect.loadingLineHistory ? '正在追踪历史…' : '在编辑器中选择要追踪的行'}
                 </div>
               ) : inspect.lineHistoryError ? (
                 <div class="wg-inspect-inline-hint">{inspect.lineHistoryError}</div>
               ) : inspect.lineHistory.length === 0 ? (
                 <div class="wg-inspect-inline-hint">
-                  未找到 {lineRangeLabel} 的历史提交（可能是新增未提交行）
+                  {historyLabel} 暂无提交记录
                 </div>
               ) : (
                 inspect.lineHistory.map((entry, idx) => {
@@ -1025,12 +1019,11 @@ export function InspectPane({ inspect, busy, postMessage, onOpenMenu }: InspectP
                           class={`codicon ${isOpen ? 'codicon-chevron-down' : 'codicon-chevron-right'}`}
                         />
                         <div class="wg-lh-main">
-                          <div class="wg-lh-subj">{entry.subject}</div>
+                          <div class="wg-lh-subj"><References text={entry.subject} /></div>
                           <div class="wg-lh-sub">
                             <span class="wg-lh-hash">{entry.shortHash}</span>
-                            <span>{entry.author}</span>
-                            <span>·</span>
-                            <span>{entry.relativeTime}</span>
+                            <span class="wg-fh-author">{entry.author}</span>
+                            <span class="wg-fh-time">{entry.relativeTime}</span>
                           </div>
                         </div>
                         <button
@@ -1050,9 +1043,12 @@ export function InspectPane({ inspect, busy, postMessage, onOpenMenu }: InspectP
                       </div>
                       {isOpen && entry.diffLines.length > 0 && (
                         <div class="wg-lh-diff">
-                          {entry.diffLines.map((dl, li) => (
+                          {entry.diffLines.map((dl, li) => dl.type === 'hunk' ? (
+                            li > 0 && <div key={li} class="wg-lh-gap" />
+                          ) : (
                             <div key={li} class={`wg-lh-diff-line ${dl.type}`}>
-                              {dl.text}
+                              <span aria-hidden="true">{dl.text[0]}</span>
+                              <span>{dl.text.slice(1)}</span>
                             </div>
                           ))}
                         </div>
@@ -1157,7 +1153,7 @@ export function InspectPane({ inspect, busy, postMessage, onOpenMenu }: InspectP
 
                         <div class="wg-fh-main">
                           <div class="wg-fh-line1">
-                            <span class="wg-fh-subject">{item.subject}</span>
+                            <span class="wg-fh-subject"><References text={item.subject} /></span>
                             <span class="wg-fh-stats">
                               {item.isBinary ? (
                                 <span class="wg-file-dir">BIN</span>
@@ -1188,7 +1184,11 @@ export function InspectPane({ inspect, busy, postMessage, onOpenMenu }: InspectP
                           </div>
                         </div>
 
-                        <div class="wg-fh-hover-actions" onClick={(e) => e.stopPropagation()}>
+                        <div
+                          class="wg-fh-hover-actions"
+                          onClick={(e) => e.stopPropagation()}
+                          onDblClick={(e) => e.stopPropagation()}
+                        >
                           <button
                             class="wg-icon-btn"
                             title="查看此次提交差异"

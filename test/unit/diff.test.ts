@@ -4,7 +4,7 @@ import {
   buildSelectedLinesPatch,
   parseUnifiedDiff,
 } from '../../src/git/diff.js';
-import { computeWordDiff } from '../../webview-ui/src/diff/wordDiff.js';
+import { computeWordDiff } from '../../src/shared/wordDiff.js';
 import {
   detectLanguage,
   enrichLineIdentifiers,

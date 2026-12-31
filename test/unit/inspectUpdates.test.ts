@@ -2,7 +2,7 @@ import { expect, it, vi } from 'vitest';
 import type { Uri, WebviewView } from 'vscode';
 import { InlineBlameController } from '../../src/features/inlineBlame.js';
 import { BlameCache } from '../../src/git/blame.js';
-import { getFileHistoryPage } from '../../src/git/inspect.js';
+import { getFileHistoryPage, getLineHistory } from '../../src/git/inspect.js';
 import { runGit } from '../../src/git/runner.js';
 import type { CommitWebviewMessage, ExtToCommitWebviewMessage } from '../../src/shared/protocol.js';
 import { ChangelistStateManager } from '../../src/state/changelist.js';
@@ -54,10 +54,11 @@ vi.mock('../../src/views/webviewHtml.js', () => ({ buildWebviewHtml: () => '' })
 vi.mock('../../src/git/runner.js', () => ({ runGit: vi.fn() }));
 vi.mock('../../src/git/inspect.js', async (original) => ({
   ...await original<typeof import('../../src/git/inspect.js')>(),
+  getLineHistory: vi.fn(),
   getFileHistoryPage: vi.fn(async () => ({ items: [], hasMore: false })),
 }));
 
-it('shares one cold blame, sends only cursor changes and retains history on save', async () => {
+it('shares blame, keeps history on save and discards superseded cursor queries', async () => {
   const cache = new BlameCache();
   const repo = { id: 'repo', root: '/repo', name: 'repo' };
   const store = {
@@ -125,6 +126,33 @@ it('shares one cold blame, sends only cursor changes and retains history on save
     await cache.loadFile(repo.root, editor.document.uri.fsPath);
     expect(runGit).toHaveBeenCalledTimes(2);
     expect(getFileHistoryPage).toHaveBeenCalledTimes(1);
+
+    // A slow response for an intermediate cursor position must never replace the visible row.
+    vi.mocked(getLineHistory).mockResolvedValueOnce([]);
+    await provider.showSelectionHistory();
+    let finish!: () => void;
+    vi.mocked(getLineHistory).mockImplementationOnce(() => new Promise((resolve) => {
+      finish = () => resolve([]);
+    }));
+    move(2);
+    messages.length = 0;
+    const pending = provider.showSelectionHistory();
+    expect(messages).toEqual([{ type: 'inspectPatch', changes: { loadingLineHistory: true } }]);
+    receive({ type: 'inspectLoadLineHistory', startLine: 3, endLine: 3 });
+    expect(getLineHistory).toHaveBeenCalledTimes(2);
+    move(0);
+    expect(vi.mocked(getLineHistory).mock.calls[1][4]?.signal?.aborted).toBe(true);
+    messages.length = 0;
+    receive({ type: 'inspectLoadLineHistory', startLine: 3, endLine: 3 });
+    expect(getLineHistory).toHaveBeenCalledTimes(2);
+    finish();
+    await pending;
+    expect(messages).toEqual([]);
+    vi.mocked(getLineHistory).mockResolvedValueOnce([]);
+    await provider.showSelectionHistory();
+    expect(messages.at(-1)).toMatchObject({
+      changes: { lineHistoryRange: { start: 1, end: 1 }, loadingLineHistory: false },
+    });
   } finally {
     inline.dispose();
     provider.dispose();

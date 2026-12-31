@@ -2,6 +2,7 @@ import * as fs from 'node:fs/promises';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { cleanBranches, previewCleanup } from '../../src/git/cleanup.js';
 import { BlameCache } from '../../src/git/blame.js';
 import { runGit } from '../../src/git/runner.js';
 import { getRepoStatus } from '../../src/git/status.js';
@@ -9,6 +10,7 @@ import {
   checkoutBranch,
   checkoutRef,
   commitSelectedPaths,
+  commitStaged,
   createBranchAt,
   createTagAt,
   deleteBranch,
@@ -70,6 +72,67 @@ describe('real git workflow integration', () => {
     await fs.rm(tmpBase, { recursive: true, force: true });
   });
 
+  it('isolates a list stash from unrelated staged and untracked changes', async () => {
+    const git = async (...args: string[]) => (await runGit(args, { cwd: repoRoot })).stdout;
+    await fs.writeFile(path.join(repoRoot, 'a.txt'), 'staged\n');
+    await fs.writeFile(path.join(repoRoot, 'b.txt'), 'other\n');
+    await git('add', 'a.txt', 'b.txt');
+    await fs.writeFile(path.join(repoRoot, 'a.txt'), 'worktree\n');
+    await fs.writeFile(path.join(repoRoot, 'file[1]'), 'untracked\n');
+    await fs.writeFile(path.join(repoRoot, 'file1'), 'other untracked\n');
+    await stashPush(repoRoot, { paths: ['a.txt', 'file[1]'], includeUntracked: true, message: 'feature' });
+    expect(await git('stash', 'show', '--include-untracked', '--name-only')).toBe('a.txt\nfile[1]\n');
+    expect(await git('show', 'stash^2:a.txt')).toBe('staged\n');
+    expect(await git('show', 'stash:a.txt')).toBe('worktree\n');
+    expect(await git('show', 'stash^2:b.txt')).toBe('hello\nworld\n');
+    expect(await git('diff', '--cached', '--name-only')).toBe('b.txt\n');
+    expect(await git('show', ':b.txt')).toBe('other\n');
+    expect(await fs.readFile(path.join(repoRoot, 'file1'), 'utf8')).toBe('other untracked\n');
+    await expect(stashPush(repoRoot, { paths: [] })).rejects.toThrow('没有');
+  });
+
+  it('refuses a stale commit on a different branch even when both branches have the same tip', async () => {
+    const git = async (...args: string[]) => (await runGit(args, { cwd: repoRoot })).stdout.trim();
+    const expected = { headOid: await git('rev-parse', 'HEAD'), branch: 'main' };
+    await git('switch', '-c', 'elsewhere');
+    await fs.writeFile(path.join(repoRoot, 'a.txt'), 'pending\n');
+    await git('add', 'a.txt');
+    const options = { message: 'wrong branch', paths: ['a.txt'], expected };
+    await expect(commitSelectedPaths(repoRoot, options)).rejects.toThrow('分支');
+    await expect(commitStaged(repoRoot, options)).rejects.toThrow('分支');
+    expect(await git('rev-parse', 'HEAD')).toBe(expected.headOid);
+    expect(await git('diff', '--cached', '--name-only')).toBe('a.txt');
+    await git('switch', 'main');
+    await git('commit', '--allow-empty', '-m', 'external');
+    await fs.writeFile(path.join(repoRoot, 'a.txt'), 'more\n');
+    await expect(commitSelectedPaths(repoRoot, options)).rejects.toThrow('HEAD');
+    expect(await git('log', '-1', '--format=%s')).toBe('external');
+  });
+
+  it('does not bypass a pending merge when committing a changelist', async () => {
+    const git = async (...args: string[]) => (await runGit(args, { cwd: repoRoot })).stdout.trim();
+    await git('switch', '-c', 'feature');
+    await fs.writeFile(path.join(repoRoot, 'a.txt'), 'merged\n');
+    await git('commit', '-am', 'feature');
+    await git('switch', 'main');
+    const original = await git('rev-parse', 'HEAD');
+    await git('merge', '--no-ff', '--no-commit', 'feature');
+    await expect(commitSelectedPaths(repoRoot, { paths: ['a.txt'], message: 'missing parent' }))
+      .rejects.toThrow('合并');
+    expect(await git('rev-parse', 'HEAD')).toBe(original);
+    expect(await git('rev-parse', 'MERGE_HEAD')).toBe(await git('rev-parse', 'feature'));
+    expect(await git('diff', '--cached', '--name-only')).toBe('a.txt');
+  });
+
+  it('commits literal file names without capturing matches in another list', async () => {
+    await fs.writeFile(path.join(repoRoot, 'file[1]'), 'included');
+    await fs.writeFile(path.join(repoRoot, 'file1'), 'other');
+    await runGit(['add', 'file1'], { cwd: repoRoot });
+    await commitSelectedPaths(repoRoot, { paths: ['file[1]'], message: 'one' });
+    expect((await runGit(['diff', '--name-only', 'HEAD^', 'HEAD'], { cwd: repoRoot })).stdout).toBe('file[1]\n');
+    expect((await runGit(['diff', '--cached', '--name-only'], { cwd: repoRoot })).stdout).toBe('file1\n');
+  });
+
   it('maps blame ranges across committed, saved and unsaved changes', async () => {
     const cache = new BlameCache();
     const file = path.join(repoRoot, 'a.txt');
@@ -104,6 +167,45 @@ describe('real git workflow integration', () => {
     const all = await getCommitLogPage(repoRoot, filter, { includeTotalCount: 'defer' });
     expect(all.totalCount).toBe(2);
     expect(all.pendingCount).toBeUndefined();
+  });
+
+  it('protects defaults, unmerged work, remote defaults and other worktrees during branch cleanup', async () => {
+    const git = async (...args: string[]) => (await runGit(args, { cwd: repoRoot })).stdout.trim();
+    for (const name of ['done', 'develop', 'release/1', 'active', 'legacy', 'gone']) await git('branch', name);
+    await git('remote', 'add', 'origin', repoRoot);
+    await git('update-ref', 'refs/remotes/origin/legacy', 'HEAD');
+    await git('symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/legacy');
+    await git('config', 'branch.gone.remote', 'origin');
+    await git('config', 'branch.gone.merge', 'refs/heads/gone');
+    await git('worktree', 'add', path.join(tmpBase, 'active'), 'active');
+    await git('switch', '-c', 'wip');
+    await git('commit', '--allow-empty', '-m', 'not merged');
+    await git('switch', 'main');
+    const preview = await previewCleanup(repoRoot);
+    expect(preview.branches.filter((b) => !b.blocked).map((b) => b.name)).toEqual(['done', 'gone']);
+    expect(preview.branches.find((b) => b.name === 'gone')?.upstreamGone).toBe(true);
+    expect(preview.branches.find((b) => b.name === 'active')?.blocked).toContain('工作树');
+    await expect(cleanBranches(repoRoot, preview, ['done', 'wip'])).rejects.toThrow('已取消');
+    expect(await git('branch', '--list', 'done')).toBe('done');
+    await cleanBranches(repoRoot, preview, ['done', 'gone']);
+    expect(await git('branch', '--list', 'done', 'gone')).toBe('');
+    await git('branch', 'fresh');
+    const stale = await previewCleanup(repoRoot);
+    await git('branch', '-f', 'fresh', 'wip');
+    await expect(cleanBranches(repoRoot, stale, ['fresh'])).rejects.toThrow('已取消');
+    expect(await git('rev-parse', 'fresh')).toBe(await git('rev-parse', 'wip'));
+  });
+
+  it('excludes branch-only history while retaining shared commits and matching totals', async () => {
+    await runGit(['switch', '-c', 'feature'], { cwd: repoRoot });
+    await runGit(['commit', '--allow-empty', '-m', 'exclusive'], { cwd: repoRoot });
+    await runGit(['switch', 'main'], { cwd: repoRoot });
+    await runGit(['commit', '--allow-empty', '-m', 'main work'], { cwd: repoRoot });
+    const filter = { search: '', branch: '', author: '', date: 'all' as const, path: '', excludedRefs: ['refs/heads/feature'] };
+    const page = await getCommitLogPage(repoRoot, filter, { limit: 1, includeTotalCount: true });
+    expect(page.totalCount).toBe(2);
+    const all = await getCommitLogPage(repoRoot, filter);
+    expect(all.commits.map((c) => c.subject)).toEqual(['main work', 'init: base files']);
   });
 
   it('commits only selected paths without polluting existing staged index, and supports soft undo', async () => {

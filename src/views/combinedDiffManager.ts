@@ -26,6 +26,7 @@ interface ActiveDiffContext {
   mode: 'working' | 'staged' | 'commit' | 'range';
   commitHash?: string;
   compareToHash?: string;
+  workingPaths?: string[];
   focusPath?: string;
   lastPayload?: CombinedDiffPayload;
 }
@@ -155,6 +156,7 @@ export class CombinedDiffManager implements vscode.Disposable {
     fromHash: string,
     toHash?: string,
     focusPath?: string,
+    workingPaths?: string[],
   ): Promise<void> {
     const sameRange =
       this.panel &&
@@ -176,6 +178,7 @@ export class CombinedDiffManager implements vscode.Disposable {
       mode: 'range',
       commitHash: fromHash,
       compareToHash: toHash,
+      workingPaths,
       focusPath,
     };
     const panel = this.ensurePanel(
@@ -284,6 +287,7 @@ export class CombinedDiffManager implements vscode.Disposable {
           this.ctx.commitHash,
           this.ctx.compareToHash,
           {
+            workingPaths: this.ctx.workingPaths,
             focusPath: this.ctx.focusPath,
             defaultLayout,
             defaultScope,
