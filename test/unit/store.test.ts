@@ -42,6 +42,7 @@ const hoisted = vi.hoisted(() => {
     MockRelativePattern,
     createdWatchers,
     mockFolders,
+    lstatMock: vi.fn(),
     discoverMock: vi.fn(),
     hasNonIgnoredMock: vi.fn(),
     getRepoStatusMock: vi.fn(),
@@ -98,6 +99,7 @@ vi.mock('node:fs', async (original) => {
   const actual = await original<typeof import('node:fs')>();
   return {
     ...actual,
+    promises: { ...actual.promises, lstat: hoisted.lstatMock },
     existsSync: vi.fn((p: string) => p.endsWith(`${path.sep}refs`)),
     watch: vi.fn(() => ({ on: vi.fn(), close: vi.fn() })),
   };
@@ -172,6 +174,7 @@ describe('RepoStore real-time watching and refresh coalescing', () => {
     hoisted.mockFolders.length = 0;
     hoisted.mockFolders.push({ uri: { fsPath: REPO_ROOT } });
 
+    hoisted.lstatMock.mockReset().mockRejectedValue(new Error('ENOENT'));
     hoisted.discoverMock.mockReset().mockResolvedValue([
       {
         id: REPO_ROOT,
@@ -215,6 +218,17 @@ describe('RepoStore real-time watching and refresh coalescing', () => {
     await vi.advanceTimersByTimeAsync(250);
     expect(hoisted.getRepoStatusMock).toHaveBeenCalledTimes(1);
     expect(store.getSnapshot(REPO_ROOT)?.changes).toHaveLength(1);
+  });
+
+  it('shows submodules only while .gitmodules is a regular file', async () => {
+    await store.discover();
+    hoisted.lstatMock.mockResolvedValueOnce({ isFile: () => true });
+    expect((await store.refreshRepo(REPO_ROOT))?.hasSubmodules).toBe(true);
+    expect(hoisted.lstatMock).toHaveBeenCalledWith(path.join(REPO_ROOT, '.gitmodules'));
+
+    hoisted.lstatMock.mockResolvedValueOnce({ isFile: () => false });
+    expect((await store.refreshRepo(REPO_ROOT))?.hasSubmodules).toBe(false);
+    expect((await store.refreshRepo(REPO_ROOT))?.hasSubmodules).toBe(false);
   });
 
   it('watches nested git refs recursively while ignoring .lock files', async () => {
