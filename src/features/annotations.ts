@@ -1,3 +1,4 @@
+import { tr } from '../shared/i18n.js';
 import * as vscode from 'vscode';
 import type { BlameCache, BlameLineInfo } from '../git/blame.js';
 import type { RepoStore } from '../state/store.js';
@@ -88,7 +89,7 @@ export class FileAnnotations implements vscode.Disposable {
         const info = map.get(i + 1);
         if (!info) continue;
         const range = editor.document.lineAt(i).range;
-        const date = info.isUncommitted ? '未提交' : formatDetailRelativeTime(info.authorTime);
+        const date = info.isUncommitted ? tr('未提交') : formatDetailRelativeTime(info.authorTime);
         const label = `${info.author} · ${date}`;
         const before = {
           contentText: mode === 'blame' && last !== info ? '▎ ' + label.slice(0, 24) : '▎',

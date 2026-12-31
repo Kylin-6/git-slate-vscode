@@ -1,3 +1,4 @@
+import { setLanguage, tr } from './shared/i18n.js';
 import * as vscode from 'vscode';
 import type { CommitMode, FileViewMode } from './shared/protocol.js';
 import { sanitizeSettingValue } from './shared/settings.js';
@@ -12,6 +13,7 @@ import { registerEditorTools } from './features/editorTools.js';
 import { InlineBlameController } from './features/inlineBlame.js';
 import { BlameCache } from './git/blame.js';
 import { manageSubmodules } from './features/submodules.js';
+import { openGuide } from './features/guide.js';
 import { importPatch } from './features/patch.js';
 import { showBackups } from './features/recovery.js';
 import { showBranchCleanup } from './features/branchCleanup.js';
@@ -26,6 +28,7 @@ import {
 import { stashPush, undoLastCommit } from './git/operations.js';
 
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
+  setLanguage(vscode.env.language);
   const initialCfg = vscode.workspace.getConfiguration('gitslate');
   const defaultCommitMode: CommitMode = sanitizeSettingValue(
     'commitMode',
@@ -76,7 +79,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     vscode.StatusBarAlignment.Left,
     -50.01,
   );
-  statusWorktreeBtn.name = 'GitSlate: 工作树';
+  statusWorktreeBtn.name = tr('GitSlate: 工作树');
   statusWorktreeBtn.command = 'gitslate.switchWorktree';
 
   const statusDiffBtn = vscode.window.createStatusBarItem(
@@ -84,9 +87,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     vscode.StatusBarAlignment.Left,
     -50.02,
   );
-  statusDiffBtn.name = 'GitSlate: 合并差异';
-  statusDiffBtn.text = '$(diff-multiple) 合并差异';
-  statusDiffBtn.tooltip = 'GitSlate: 打开合并差异 (Combined Diff)';
+  statusDiffBtn.name = tr('GitSlate: 合并差异');
+  statusDiffBtn.text = tr('$(diff-multiple) 合并差异');
+  statusDiffBtn.tooltip = tr('GitSlate: 打开合并差异 (Combined Diff)');
   statusDiffBtn.command = 'gitslate.openCombinedDiff';
 
   const statusLogBtn = vscode.window.createStatusBarItem(
@@ -94,9 +97,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     vscode.StatusBarAlignment.Left,
     -50.03,
   );
-  statusLogBtn.name = 'GitSlate: Git 日志';
-  statusLogBtn.text = '$(git-commit) Git 日志';
-  statusLogBtn.tooltip = 'GitSlate: 打开独立窗口 Git 日志';
+  statusLogBtn.name = tr('GitSlate: Git 日志');
+  statusLogBtn.text = tr('$(git-commit) Git 日志');
+  statusLogBtn.tooltip = tr('GitSlate: 打开独立窗口 Git 日志');
   statusLogBtn.command = 'gitslate.openGitLog';
 
   const updateStatusBar = () => {
@@ -115,14 +118,14 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     const showLog = sanitizeSettingValue('statusBar.showLog', cfg.get('statusBar.showLog'));
 
     const currentWt = snapshot.worktrees.find((w) => w.isCurrent);
-    statusWorktreeBtn.text = `$(folder-library) ${currentWt?.name ?? '主工作树'} $(chevron-down)`;
-    statusWorktreeBtn.tooltip = `GitSlate · 切换或管理工作树 (${snapshot.worktrees.length} 个)`;
+    statusWorktreeBtn.text = `$(folder-library) ${currentWt?.name ?? tr('主工作树')} $(chevron-down)`;
+    statusWorktreeBtn.tooltip = tr('GitSlate · 切换或管理工作树 ({0} 个)', snapshot.worktrees.length);
     if (showWorktree) statusWorktreeBtn.show();
     else statusWorktreeBtn.hide();
 
     const changeTotal = snapshot.changes.length + snapshot.untracked.length;
     statusDiffBtn.text =
-      changeTotal > 0 ? `$(diff-multiple) ${changeTotal} 个改动` : '$(diff-multiple) 合并差异';
+      changeTotal > 0 ? tr('$(diff-multiple) {0} 个改动', changeTotal) : tr('$(diff-multiple) 合并差异');
     if (showDiff) statusDiffBtn.show();
     else statusDiffBtn.hide();
 
@@ -179,6 +182,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       },
     }),
 
+    vscode.commands.registerCommand('gitslate.openGuide', (topic?: string) => openGuide(context.extensionUri, topic)),
+
     vscode.commands.registerCommand('gitslate.openSettings', () => {
       settingsManager.open();
     }),
@@ -192,7 +197,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       async (arg?: { repoRoot?: string; focusPath?: string; stagedOnly?: boolean }) => {
         const repoRoot = arg?.repoRoot ?? getFallbackRepoRoot(store, commitView);
         if (!repoRoot) {
-          void vscode.window.showInformationMessage('GitSlate: 当前工作区未检测到 Git 仓库');
+          void vscode.window.showInformationMessage(tr('GitSlate: 当前工作区未检测到 Git 仓库'));
           return;
         }
         await diffManager.openWorkingDiff(repoRoot, {
@@ -212,8 +217,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         let hash = arg?.hash;
         if (!hash) {
           hash = await vscode.window.showInputBox({
-            prompt: '输入要查看差异的提交号 (Commit Hash / Ref)',
-            placeHolder: '例如 HEAD 或 a1b2c3d',
+            prompt: tr('输入要查看差异的提交号 (Commit Hash / Ref)'),
+            placeHolder: tr('例如 HEAD 或 a1b2c3d'),
           });
         }
         if (hash?.trim()) {
@@ -243,7 +248,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     vscode.commands.registerCommand('gitslate.switchWorktree', async () => {
       const repoId = commitView.getActiveRepoId();
       if (!repoId) {
-        void vscode.window.showInformationMessage('GitSlate: 当前工作区未检测到 Git 仓库');
+        void vscode.window.showInformationMessage(tr('GitSlate: 当前工作区未检测到 Git 仓库'));
         return;
       }
       await showWorktreeQuickPick(store, repoId);
@@ -258,7 +263,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       const logId = command === 'gitslate.recoverHistory' ? fromLog ?? gitLogManager.getFocusedRepoId() : null;
       const id = logId ?? commitView.getActiveRepoId();
       const repo = id ? store.getRepo(id) : undefined;
-      if (!repo) return vscode.window.showInformationMessage('GitSlate: 当前工作区未检测到 Git 仓库');
+      if (!repo) return vscode.window.showInformationMessage(tr('GitSlate: 当前工作区未检测到 Git 仓库'));
       try {
         await run(repo.root);
       } catch (error) {
@@ -271,7 +276,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     vscode.commands.registerCommand('gitslate.switchBranch', async () => {
       const repoId = commitView.getActiveRepoId();
       if (!repoId) {
-        void vscode.window.showInformationMessage('GitSlate: 当前工作区未检测到 Git 仓库');
+        void vscode.window.showInformationMessage(tr('GitSlate: 当前工作区未检测到 Git 仓库'));
         return;
       }
       await showBranchQuickPick(store, repoId);
@@ -280,12 +285,12 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     vscode.commands.registerCommand('gitslate.openFileHistory', async (uri?: vscode.Uri) => {
       const targetPath = uri?.fsPath ?? vscode.window.activeTextEditor?.document.uri.fsPath;
       if (!targetPath) {
-        void vscode.window.showInformationMessage('GitSlate: 请先打开或选择一个文件');
+        void vscode.window.showInformationMessage(tr('GitSlate: 请先打开或选择一个文件'));
         return;
       }
       const repo = store.findRepoForPath(targetPath);
       if (!repo) {
-        void vscode.window.showInformationMessage('GitSlate: 该文件不在 Git 仓库内');
+        void vscode.window.showInformationMessage(tr('GitSlate: 该文件不在 Git 仓库内'));
         return;
       }
       let relPath = relativePosixPathInside(repo.root, targetPath);
@@ -294,7 +299,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         relPath = real ? relativePosixPathInside(repo.root, real) : null;
       }
       if (!relPath) {
-        void vscode.window.showInformationMessage('GitSlate: 该文件不在 Git 仓库内');
+        void vscode.window.showInformationMessage(tr('GitSlate: 该文件不在 Git 仓库内'));
         return;
       }
       await gitLogManager.open({ repoRoot: repo.root, pathFilter: relPath });
@@ -304,15 +309,15 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       const repoRoot = getFallbackRepoRoot(store, commitView);
       if (!repoRoot) return;
       const msg = await vscode.window.showInputBox({
-        prompt: '输入贮藏说明（可选）',
-        placeHolder: '例如 WIP: 临时保存更改',
+        prompt: tr('输入贮藏说明（可选）'),
+        placeHolder: tr('例如 WIP: 临时保存更改'),
       });
       if (msg === undefined) return;
       try {
         await stashPush(repoRoot, { message: msg, includeUntracked: true });
         const repo = store.findRepoForPath(repoRoot);
         if (repo) await store.refreshRepo(repo.id);
-        void vscode.window.showInformationMessage('GitSlate: 已贮藏当前工作区更改');
+        void vscode.window.showInformationMessage(tr('GitSlate: 已贮藏当前工作区更改'));
       } catch (err) {
         void vscode.window.showErrorMessage(
           `GitSlate: ${err instanceof Error ? err.message : String(err)}`,
@@ -329,7 +334,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         if (repo) {
           await store.refreshRepo(repo.id);
         }
-        void vscode.window.showInformationMessage('GitSlate: 已撤销上次提交，改动保留在工作区');
+        void vscode.window.showInformationMessage(tr('GitSlate: 已撤销上次提交，改动保留在工作区'));
       } catch (err) {
         void vscode.window.showErrorMessage(
           `GitSlate: ${err instanceof Error ? err.message : String(err)}`,
@@ -340,7 +345,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     vscode.commands.registerCommand('gitslate.copyCommitHash', async (hash?: string) => {
       if (hash) {
         await vscode.env.clipboard.writeText(hash);
-        void vscode.window.showInformationMessage(`已复制提交号 ${hash.slice(0, 7)}`);
+        void vscode.window.showInformationMessage(tr('已复制提交号 {0}', hash.slice(0, 7)));
       }
     }),
 

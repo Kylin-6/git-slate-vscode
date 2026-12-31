@@ -1,3 +1,4 @@
+import { tr } from '../shared/i18n.js';
 function pad2(n: number): string {
   return n < 10 ? `0${n}` : `${n}`;
 }
@@ -10,10 +11,10 @@ export function formatRelativeChineseTime(unixSeconds: number, now: Date = new D
 
   const hhmm = `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
   if (dayDiff === 0) {
-    return `今天 ${hhmm}`;
+    return tr('今天 {0}', hhmm);
   }
   if (dayDiff === 1) {
-    return `昨天 ${hhmm}`;
+    return tr('昨天 {0}', hhmm);
   }
   if (d.getFullYear() === now.getFullYear()) {
     return `${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${hhmm}`;
@@ -24,9 +25,9 @@ export function formatRelativeChineseTime(unixSeconds: number, now: Date = new D
 export function formatBlameChineseDate(unixSeconds: number, now: Date = new Date()): string {
   const d = new Date(unixSeconds * 1000);
   if (d.getFullYear() === now.getFullYear()) {
-    return `${d.getMonth() + 1}月${d.getDate()}日`;
+    return tr('{0}月{1}日', d.getMonth() + 1, d.getDate());
   }
-  return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`;
+  return tr('{0}年{1}月{2}日', d.getFullYear(), d.getMonth() + 1, d.getDate());
 }
 
 export function formatBlameIsoDate(unixSeconds: number): string {
@@ -42,13 +43,13 @@ export function formatExactDateTime(unixSeconds: number): string {
 export function formatDetailRelativeTime(unixSeconds: number, now: Date = new Date()): string {
   const diffSec = Math.floor(now.getTime() / 1000) - unixSeconds;
   if (diffSec >= 0 && diffSec < 60) {
-    return '刚刚';
+    return tr('刚刚');
   }
   if (diffSec >= 60 && diffSec < 3600) {
-    return `${Math.floor(diffSec / 60)} 分钟前`;
+    return tr('{0} 分钟前', Math.floor(diffSec / 60));
   }
   if (diffSec >= 3600 && diffSec < 86400) {
-    return `${Math.floor(diffSec / 3600)} 小时前`;
+    return tr('{0} 小时前', Math.floor(diffSec / 3600));
   }
   return formatRelativeChineseTime(unixSeconds, now);
 }

@@ -1,3 +1,4 @@
+import { tr } from '../shared/i18n.js';
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import type {
@@ -43,11 +44,11 @@ export function computeFileOwnership(blameMap: Map<number, BlameLineInfo>): File
       if (prev) {
         prev.lines += 1;
       } else {
-        counts.set(key, { name: '未提交', lines: 1, isUncommitted: true });
+        counts.set(key, { name: tr('未提交'), lines: 1, isUncommitted: true });
       }
     } else {
       committedLines += 1;
-      const name = info.author.trim() || '未知作者';
+      const name = info.author.trim() || tr('未知作者');
       const prev = counts.get(name);
       if (prev) {
         prev.lines += 1;

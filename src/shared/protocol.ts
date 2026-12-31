@@ -99,6 +99,10 @@ export interface RepoStatusSnapshot {
 }
 
 export interface SidebarVisibilityConfig {
+  sectionOrder: string[];
+  collapsedSections: string[];
+  shelves: boolean;
+  submodules: boolean;
   worktrees: boolean;
   stashes: boolean;
   branches: boolean;
@@ -136,6 +140,8 @@ export interface ChangeList {
 }
 
 export interface CommitSidebarState {
+  hunkPreviewLines: number;
+  commitTemplate: string;
   wrapColumn: number;
   autolinks: string[];
   lists: ChangeList[];
@@ -221,6 +227,7 @@ export type CommitWebviewMessage =
   | { type: 'timelineRevert'; hash: string }
   | { type: 'timelineReset'; hash: string; mode: ResetMode }
   | { type: 'timelineCreateTag'; hash: string }
+  | { type: 'openGuide' }
   | { type: 'openSettings' }
   | { type: 'inspectSetActive'; active: boolean }
   | { type: 'inspectTogglePin' }
@@ -307,6 +314,7 @@ export type DiffWebviewMessage =
 export type ExtToDiffWebviewMessage =
   | { type: 'file'; revision: number; index: number; file: DiffFile }
   | { type: 'payload'; payload: CombinedDiffPayload }
+  | { type: 'diffDisplay'; wrapLines: boolean; wordHighlight: boolean }
   | { type: 'syntaxTheme'; vars: Record<string, string> }
   | { type: 'focusFile'; path: string }
   | { type: 'toast'; level: 'info' | 'error'; text: string };
@@ -427,6 +435,9 @@ export interface RangeCompareDetail {
 }
 
 export interface GitLogPanelState {
+  columns: string[];
+  rowHeight: number;
+  foldLinearHistory: boolean;
   autolinks: string[];
   repos: RepoSummary[];
   activeRepoId: string | null;
@@ -611,6 +622,8 @@ export type SettingsWebviewMessage =
     }
   | { type: 'resetSetting'; key: SettingKey; scope: SettingsScope }
   | { type: 'resetAll'; scope: SettingsScope }
+  | { type: 'importSettings' | 'exportSettings'; scope: SettingsScope }
+  | { type: 'openGuide' }
   | { type: 'openNativeJson'; scope: SettingsScope }
   | { type: 'testGitPath'; path: string };
 

@@ -1,3 +1,8 @@
+:root[data-compact="true"] .wg-commit-root {
+  --wg-row-h: 20px;
+  --wg-sec-h: 21px;
+}
+
 .wg-commit-root {
   display: flex;
   flex-direction: column;
@@ -692,6 +697,7 @@
 
 .wg-amend-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 6px;

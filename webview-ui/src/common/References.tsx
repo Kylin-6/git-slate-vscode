@@ -1,3 +1,4 @@
+import { tr } from '../../../src/shared/i18n';
 import { createContext, type ComponentChildren } from 'preact';
 import { useContext, useMemo } from 'preact/hooks';
 import { compileAutoLinks, findReferences, type AutoLink } from '../../../src/shared/references';
@@ -21,7 +22,7 @@ export function References({ text }: { text: string }) {
       <button
         key={match.index}
         class="wg-reference"
-        title={match.url ?? `在远程仓库打开 ${reference}`}
+        title={match.url ?? tr('在远程仓库打开 {0}', reference)}
         onClick={(event) => {
           event.stopPropagation();
           getVsCodeApi().postMessage({ type: 'openReference', reference });

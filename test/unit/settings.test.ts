@@ -38,6 +38,9 @@ const hoisted = vi.hoisted(() => {
     },
     executeCommand: vi.fn(),
     showWarningMessage: vi.fn(),
+    readFile: vi.fn(),
+    writeFile: vi.fn(),
+    writable: vi.fn(),
     probeGitVersion: vi.fn(),
   };
 });
@@ -53,6 +56,7 @@ vi.mock('vscode', () => ({
     executeCommand: (...args: unknown[]) => hoisted.executeCommand(...args),
   },
   workspace: {
+    fs: { readFile: hoisted.readFile, writeFile: hoisted.writeFile },
     get workspaceFolders() {
       return hoisted.getHasWorkspace() ? [{ name: 'demo-ws' }] : [];
     },
@@ -77,6 +81,7 @@ vi.mock('vscode', () => ({
         workspaceValue: hoisted.workspaceStore.get(key),
       }),
       update: async (key: string, value: unknown, target: number) => {
+        hoisted.writable(key);
         const store = target === 2 ? hoisted.workspaceStore : hoisted.globalStore;
         if (value === undefined) {
           store.delete(key);
@@ -90,6 +95,8 @@ vi.mock('vscode', () => ({
     }),
   },
   window: {
+    showOpenDialog: async () => [{}],
+    showSaveDialog: async () => ({}),
     showWarningMessage: (...args: unknown[]) => hoisted.showWarningMessage(...args),
     createWebviewPanel: () => ({
       reveal: vi.fn(),
@@ -171,8 +178,86 @@ describe('SettingsPanelManager bidirectional sync', () => {
     hoisted.setHasWorkspace(true);
     hoisted.executeCommand.mockReset();
     hoisted.showWarningMessage.mockReset();
+    hoisted.writable.mockReset();
+    hoisted.readFile.mockReset();
+    hoisted.writeFile.mockReset();
     hoisted.probeGitVersion.mockReset();
     manager = new SettingsPanelManager({} as Uri);
+  });
+
+  it('imports only confirmed scoped overrides and exports without changing unrelated preferences', async () => {
+    manager.open('workspace');
+    hoisted.globalStore.set('log.rowHeight', 26);
+    hoisted.workspaceStore.set('git.path', '/local/git');
+    hoisted.readFile.mockResolvedValue(Buffer.from('{"gitslate.log.rowHeight":32}'));
+    const message = { type: 'importSettings', scope: 'workspace' } as const;
+    hoisted.getReceive()?.(message);
+    await vi.waitFor(() => expect(hoisted.showWarningMessage).toHaveBeenCalledOnce());
+    expect(hoisted.workspaceStore.has('log.rowHeight')).toBe(false);
+    hoisted.showWarningMessage.mockResolvedValueOnce('导入设置');
+    hoisted.getReceive()?.(message);
+    await vi.waitFor(() => expect(hoisted.workspaceStore.get('log.rowHeight')).toBe(32));
+    expect(hoisted.globalStore.get('log.rowHeight')).toBe(26);
+    hoisted.getReceive()?.({ type: 'exportSettings', scope: 'workspace' });
+    await vi.waitFor(() => expect(hoisted.writeFile).toHaveBeenCalledOnce());
+    expect(JSON.parse(hoisted.writeFile.mock.calls[0][1].toString())).toEqual({ 'gitslate.log.rowHeight': 32 });
+  });
+
+  it('restores old overrides if a later imported setting fails and never falls back to user scope', async () => {
+    manager.open('workspace');
+    hoisted.workspaceStore.set('log.rowHeight', 30);
+    hoisted.readFile.mockResolvedValue(Buffer.from('{"gitslate.log.rowHeight":32,"gitslate.appearance.compact":true}'));
+    hoisted.showWarningMessage.mockResolvedValue('导入设置');
+    hoisted.writable.mockImplementation((key) => {
+      if (key === 'appearance.compact') throw new Error('read-only');
+    });
+    hoisted.getReceive()?.({ type: 'importSettings', scope: 'workspace' });
+    await vi.waitFor(() => expect(hoisted.messages.at(-1)).toMatchObject({ type: 'toast', level: 'error' }));
+    expect(hoisted.writable).toHaveBeenCalledTimes(3);
+    expect(hoisted.workspaceStore.get('log.rowHeight')).toBe(30);
+    hoisted.setHasWorkspace(false);
+    hoisted.getReceive()?.({ type: 'updateSetting', scope: 'workspace', key: 'log.rowHeight', value: 28 });
+    expect(hoisted.globalStore.size).toBe(0);
+  });
+
+  it('publishes a single snapshot per batch and skips unchanged overrides', async () => {
+    manager.open('workspace');
+    hoisted.workspaceStore.set('log.columns', ['date']);
+    hoisted.readFile.mockResolvedValue(Buffer.from(JSON.stringify({
+      'gitslate.log.columns': ['date'],
+      'gitslate.log.rowHeight': 28,
+      'gitslate.appearance.compact': true,
+    })));
+    hoisted.showWarningMessage.mockResolvedValueOnce('导入设置').mockResolvedValueOnce('恢复默认');
+    hoisted.getReceive()?.({ type: 'importSettings', scope: 'workspace' });
+    await vi.waitFor(() => expect(hoisted.messages.at(-1)).toMatchObject({ type: 'toast', level: 'info' }));
+    expect(hoisted.writable).toHaveBeenCalledTimes(2);
+    expect(hoisted.messages.filter(m => m.type === 'state')).toHaveLength(1);
+    hoisted.messages.length = 0;
+    hoisted.getReceive()?.({ type: 'resetAll', scope: 'workspace' });
+    await vi.waitFor(() => expect(hoisted.messages.at(-1)).toMatchObject({ type: 'toast', level: 'info' }));
+    expect(hoisted.workspaceStore.size).toBe(0);
+    expect(hoisted.messages.filter(m => m.type === 'state')).toHaveLength(1);
+  });
+
+  it('continues restoring overrides after one rollback fails and reports the affected key', async () => {
+    manager.open();
+    hoisted.globalStore.set('log.rowHeight', 30);
+    hoisted.readFile.mockResolvedValue(Buffer.from(JSON.stringify({
+      'gitslate.log.rowHeight': 26,
+      'gitslate.diff.wrapLines': false,
+      'gitslate.appearance.compact': true,
+    })));
+    hoisted.showWarningMessage.mockResolvedValue('导入设置');
+    hoisted.writable.mockImplementation((key) => {
+      if (key === 'appearance.compact') throw new Error('read-only');
+      if (key === 'diff.wrapLines' && hoisted.globalStore.has(key)) throw new Error('locked');
+    });
+    hoisted.getReceive()?.({ type: 'importSettings', scope: 'global' });
+    await vi.waitFor(() => expect(hoisted.messages.at(-1)).toMatchObject({ type: 'toast', level: 'error' }));
+    expect(hoisted.globalStore.get('log.rowHeight')).toBe(30);
+    expect(hoisted.messages.at(-1)).toMatchObject({ text: expect.stringContaining('gitslate.diff.wrapLines') });
+    expect(hoisted.messages.filter(m => m.type === 'state')).toHaveLength(1);
   });
 
   it('updates global and workspace scopes, resets overrides, and syncs external config changes', async () => {

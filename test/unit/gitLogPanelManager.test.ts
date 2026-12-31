@@ -5,6 +5,7 @@ import type { RepoStore } from '../../src/state/store.js';
 import { getCommitLogPage, type CommitLogPageResult } from '../../src/git/log.js';
 import { GitLogPanelManager } from '../../src/views/gitLogPanelManager.js';
 
+const settings = new Map<string, unknown>();
 const messages: ExtToLogWebviewMessage[] = [];
 let receive: (message: LogWebviewMessage) => void;
 
@@ -14,7 +15,7 @@ vi.mock('vscode', () => ({
   ViewColumn: { Active: 1 },
   workspace: {
     onDidChangeConfiguration: () => ({ dispose() {} }),
-    getConfiguration: () => ({ get: vi.fn() }),
+    getConfiguration: () => ({ get: (key: string) => settings.get(key) }),
   },
   window: {
     createWebviewPanel: () => ({
@@ -88,5 +89,34 @@ it('opens recovery for the log repository and ignores actions from a stale view'
     await new Promise(resolve => setImmediate(resolve));
   } finally {
     manager.dispose();
+  }
+});
+
+it('applies log defaults and skips counting in large repository mode on both pages', async () => {
+  settings.set('log.excludedBranches', ['legacy', 'refs/remotes/origin/dev']);
+  settings.set('graph.pinnedBranches', ['trunk']);
+  settings.set('log.foldLinearHistory', true);
+  settings.set('log.columns', ['hash']);
+  settings.set('log.rowHeight', 30);
+  settings.set('performance.largeRepository', true);
+  const manager = createManager([{ id: 'r', name: 'r', root: '/repo' }]);
+  vi.mocked(getCommitLogPage).mockResolvedValue({
+    commits: [{ hash: 'abc' } as GitLogCommitRow], hasMore: true, totalCount: null,
+  });
+  try {
+    await manager.open();
+    expect(messages.at(-1)).toMatchObject({ state: { columns: ['hash'], rowHeight: 30, foldLinearHistory: true } });
+    const filter = expect.objectContaining({ excludedRefs: ['refs/heads/legacy', 'refs/remotes/origin/dev'] });
+    for (const limit of [100, 101]) {
+      if (limit === 101) receive({ type: 'loadMore' });
+      expect(getCommitLogPage).toHaveBeenLastCalledWith('/repo', filter, expect.objectContaining({
+        limit, includeTotalCount: false, pinnedBranches: ['trunk'],
+        ...(limit === 101 ? { previous: [{ hash: 'abc' }] } : {}),
+      }));
+    }
+    await new Promise(resolve => setImmediate(resolve));
+  } finally {
+    manager.dispose();
+    settings.clear();
   }
 });

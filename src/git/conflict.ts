@@ -1,3 +1,4 @@
+import { tr } from '../shared/i18n.js';
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import type { RepoOperationState, RepoOperationType } from '../shared/protocol.js';
@@ -52,7 +53,7 @@ export async function detectRepoOperation(
     const progress = msgnum && end ? ` (${msgnum}/${end})` : '';
     return {
       type: 'rebase',
-      label: `正在变基${branch ? ` ${branch}` : ''}${progress}`,
+      label: tr('正在变基{0}{1}', branch ? ` ${branch}` : '', progress),
       canSkip: true,
       conflictCount,
     };
@@ -61,7 +62,7 @@ export async function detectRepoOperation(
   if (hasMerge) {
     return {
       type: 'merge',
-      label: '正在合并 (Merge)',
+      label: tr('正在合并 (Merge)'),
       canSkip: false,
       conflictCount,
     };
@@ -70,7 +71,7 @@ export async function detectRepoOperation(
   if (hasCherryPick) {
     return {
       type: 'cherry-pick',
-      label: '正在拣选提交 (Cherry-pick)',
+      label: tr('正在拣选提交 (Cherry-pick)'),
       canSkip: true,
       conflictCount,
     };
@@ -79,7 +80,7 @@ export async function detectRepoOperation(
   if (hasRevert) {
     return {
       type: 'revert',
-      label: '正在回滚提交 (Revert)',
+      label: tr('正在回滚提交 (Revert)'),
       canSkip: true,
       conflictCount,
     };
@@ -94,7 +95,7 @@ export class AutoStashConflict extends Error {}
 export async function checkRebaseRestore(cwd: string): Promise<void> {
   const unmerged = await runGit(['ls-files', '--unmerged', '-z'], { cwd });
   if (unmerged.stdout) {
-    throw new AutoStashConflict('变基操作已结束，恢复自动贮藏时发生冲突。请处理冲突并检查贮藏副本，不要再次执行变基。');
+    throw new AutoStashConflict(tr('变基操作已结束，恢复自动贮藏时发生冲突。请处理冲突并检查贮藏副本，不要再次执行变基。'));
   }
 }
 
@@ -115,7 +116,7 @@ export async function runConflictOperation(
       });
       return;
     }
-    throw new Error('合并操作不支持跳过');
+    throw new Error(tr('合并操作不支持跳过'));
   }
 
   const flag = action === 'continue' ? '--continue' : action === 'skip' ? '--skip' : '--abort';

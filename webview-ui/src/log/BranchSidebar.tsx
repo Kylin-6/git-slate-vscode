@@ -1,3 +1,4 @@
+import { tr } from '../../../src/shared/i18n';
 import { useMemo, useState } from 'preact/hooks';
 import type { GitRefsSummary } from '../../../src/shared/protocol';
 import { buildBranchTree, type BranchTreeNode } from '../common/branchTree';
@@ -74,7 +75,7 @@ export function BranchSidebar({
             key={`${prefix}:${br.fullName}`}
             class={`wg-ref-row ${active ? 'active' : ''}`}
             style={{ paddingLeft: `${14 + depth * 12}px` }}
-            title={`${br.name}${br.upstream ? ` → ${br.upstream}` : ''}\n单击筛选 · 双击切换分支`}
+            title={tr('{0}{1}\n单击筛选 · 双击切换分支', br.name, br.upstream ? ` → ${br.upstream}` : '')}
             onClick={() => onSelectBranch(active ? '' : br.name)}
             onDblClick={() => {
               if (!br.isRemote && !br.isCurrent) {
@@ -125,12 +126,12 @@ export function BranchSidebar({
         <input
           type="text"
           class="wg-ref-search"
-          placeholder="分支或标签"
+          placeholder={tr('分支或标签')}
           value={query}
           onInput={(e) => setQuery((e.currentTarget as HTMLInputElement).value)}
         />
         {query && (
-          <button class="wg-input-clear" title="清除" onClick={() => setQuery('')}>
+          <button class="wg-input-clear" title={tr('清除')} onClick={() => setQuery('')}>
             <i class="codicon codicon-close" />
           </button>
         )}
@@ -143,7 +144,7 @@ export function BranchSidebar({
             <i
               class={`codicon ${collapsed.local && !lower ? 'codicon-chevron-right' : 'codicon-chevron-down'}`}
             />
-            <span class="wg-ref-sec-title">本地</span>
+            <span class="wg-ref-sec-title">{tr('本地')}</span>
             <span class="wg-ref-sec-count">{filteredLocal.length}</span>
           </div>
           {(!collapsed.local || Boolean(lower)) && renderTree(localTree, 'local', 0)}
@@ -156,7 +157,7 @@ export function BranchSidebar({
               <i
                 class={`codicon ${collapsed.remote && !lower ? 'codicon-chevron-right' : 'codicon-chevron-down'}`}
               />
-              <span class="wg-ref-sec-title">远程</span>
+              <span class="wg-ref-sec-title">{tr('远程')}</span>
               <span class="wg-ref-sec-count">{filteredRemote.length}</span>
             </div>
             {(!collapsed.remote || Boolean(lower)) && renderTree(remoteTree, 'remote', 0)}
@@ -170,7 +171,7 @@ export function BranchSidebar({
               <i
                 class={`codicon ${collapsed.tags && !lower ? 'codicon-chevron-right' : 'codicon-chevron-down'}`}
               />
-              <span class="wg-ref-sec-title">标签</span>
+              <span class="wg-ref-sec-title">{tr('标签')}</span>
               <span class="wg-ref-sec-count">{filteredTags.length}</span>
             </div>
             {(!collapsed.tags || Boolean(lower)) &&
@@ -179,7 +180,7 @@ export function BranchSidebar({
                   key={tag.name}
                   class="wg-ref-row"
                   style={{ paddingLeft: '16px' }}
-                  title={`标签 ${tag.name} (${tag.commitHash.slice(0, 7)})`}
+                  title={tr('标签 {0} ({1})', tag.name, tag.commitHash.slice(0, 7))}
                   onClick={() => onJumpCommit(tag.commitHash)}
                 >
                   <i class="codicon codicon-tag" />
@@ -196,7 +197,7 @@ export function BranchSidebar({
               <i
                 class={`codicon ${collapsed.stashes && !lower ? 'codicon-chevron-right' : 'codicon-chevron-down'}`}
               />
-              <span class="wg-ref-sec-title">贮藏</span>
+              <span class="wg-ref-sec-title">{tr('贮藏')}</span>
               <span class="wg-ref-sec-count">{filteredStashes.length}</span>
             </div>
             {(!collapsed.stashes || Boolean(lower)) &&
@@ -205,7 +206,7 @@ export function BranchSidebar({
                   key={st.ref}
                   class="wg-ref-row"
                   style={{ paddingLeft: '16px' }}
-                  title={`${st.ref}: ${st.message}\n右键可应用 / 弹出 / 删除`}
+                  title={tr('{0}: {1}\n右键可应用 / 弹出 / 删除', st.ref, st.message)}
                   onClick={() => onJumpCommit(st.hash)}
                   onContextMenu={(e) => onStashContextMenu?.(st.ref, e)}
                 >

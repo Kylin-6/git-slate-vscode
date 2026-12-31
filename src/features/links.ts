@@ -1,3 +1,4 @@
+import { tr } from '../shared/i18n.js';
 import * as vscode from 'vscode';
 import { getRemote, referenceUrl, fileUrl } from '../git/links.js';
 import { getFileContentAtCommit } from '../git/inspect.js';
@@ -33,7 +34,7 @@ export async function shareCode(
   const lines = (await getFileContentAtCommit(root, head, path)).split(/\r?\n/);
   for (let i = start - 1; i < end; i++) {
     if (lines[i] !== document.lineAt(i).text) {
-      throw new Error('所选行与 HEAD 内容不一致，请提交后再分享');
+      throw new Error(tr('所选行与 HEAD 内容不一致，请提交后再分享'));
     }
   }
   const ref = mode === 'branch'
@@ -45,6 +46,6 @@ export async function shareCode(
   } else {
     const label = path.replace(/[\[\]\\]/g, '\\$&');
     await vscode.env.clipboard.writeText(mode === 'markdown' ? `[${label}#L${start}](<${url}>)` : url);
-    void vscode.window.showInformationMessage('GitSlate: 已复制代码链接');
+    void vscode.window.showInformationMessage(tr('GitSlate: 已复制代码链接'));
   }
 }

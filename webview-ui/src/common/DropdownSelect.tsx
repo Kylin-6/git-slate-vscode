@@ -1,3 +1,4 @@
+import { tr } from '../../../src/shared/i18n';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 
 export interface DropdownOption {
@@ -27,10 +28,10 @@ export function DropdownSelect({
   prefix,
   value,
   options,
-  placeholder = '全部',
+  placeholder = tr('全部'),
   active = false,
   searchable,
-  searchPlaceholder = '搜索...',
+  searchPlaceholder = tr('搜索...'),
   title,
   triggerIcon,
   className,
@@ -211,7 +212,7 @@ export function DropdownSelect({
 
           <div class="wg-dd-list">
             {filtered.length === 0 ? (
-              <div class="wg-dd-empty">无匹配项</div>
+              <div class="wg-dd-empty">{tr('无匹配项')}</div>
             ) : (
               filtered.map((opt, idx) => {
                 const showGroup = opt.group && opt.group !== lastGroup;

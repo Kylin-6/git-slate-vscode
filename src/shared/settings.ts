@@ -1,4 +1,6 @@
+import { tr } from './i18n.js';
 import type { CommitMode, DiffLayoutMode, FileViewMode } from './protocol.js';
+import { parseAutoLink } from './references.js';
 import { BRANCH_COLOR_THEME_IDS, type BranchColorThemeId } from './branchThemes.js';
 
 export type ActivityBadgeMode = 'all' | 'active' | 'off';
@@ -10,7 +12,34 @@ export type DiffScopeMode = 'single' | 'all';
 export type PullStrategy = 'default' | 'rebase' | 'ff-only';
 export type SettingsScope = 'global' | 'workspace';
 
+export const SIDEBAR_SECTIONS = ['worktrees', 'submodules', 'shelves', 'stashes', 'branches'] as const;
+export const LOG_COLUMNS = ['hash', 'refs', 'author', 'date'] as const;
+
 export interface GitSlateSettings {
+  'commit.template': string;
+  'commit.defaultList': string;
+  'sidebar.hunkPreviewLines': number;
+  'sidebar.showShelves': boolean;
+  'sidebar.showSubmodules': boolean;
+  'sidebar.sectionOrder': string[];
+  'sidebar.collapsedSections': string[];
+  'graph.pinnedBranches': string[];
+  'log.foldLinearHistory': boolean;
+  'log.excludedBranches': string[];
+  'log.rowHeight': number;
+  'log.columns': string[];
+  'diff.contextLines': number;
+  'diff.wordHighlight': boolean;
+  'diff.wrapLines': boolean;
+  'inlineBlame.hoverDelay': number;
+  'editor.heatmapMode': 'age' | 'author' | 'commit';
+  'branches.protectedPatterns': string[];
+  'branches.cleanupSelection': 'merged' | 'gone' | 'manual';
+  'submodules.openInNewWindow': boolean;
+  'appearance.compact': boolean;
+  'appearance.animations': boolean;
+  'performance.largeRepository': boolean;
+
   commitMode: CommitMode;
   'commit.wrapColumn': number;
   autolinks: string[];
@@ -55,6 +84,30 @@ export interface GitSlateSettings {
 export type SettingKey = keyof GitSlateSettings;
 
 export const DEFAULT_SETTINGS: GitSlateSettings = {
+  'commit.template': '',
+  'commit.defaultList': '',
+  'sidebar.hunkPreviewLines': 12,
+  'sidebar.showShelves': true,
+  'sidebar.showSubmodules': true,
+  'sidebar.sectionOrder': [...SIDEBAR_SECTIONS],
+  'sidebar.collapsedSections': ['submodules', 'shelves', 'branches'],
+  'graph.pinnedBranches': ['main', 'master', 'develop'],
+  'log.foldLinearHistory': false,
+  'log.excludedBranches': [],
+  'log.rowHeight': 24,
+  'log.columns': ['refs', 'author', 'date'],
+  'diff.contextLines': 3,
+  'diff.wordHighlight': true,
+  'diff.wrapLines': true,
+  'inlineBlame.hoverDelay': 0,
+  'editor.heatmapMode': 'age',
+  'branches.protectedPatterns': [],
+  'branches.cleanupSelection': 'merged',
+  'submodules.openInNewWindow': true,
+  'appearance.compact': false,
+  'appearance.animations': true,
+  'performance.largeRepository': false,
+
   commitMode: 'changelist',
   'commit.wrapColumn': 0,
   autolinks: [],
@@ -121,6 +174,27 @@ export function isSettingKey(key: string): key is SettingKey {
   return Object.prototype.hasOwnProperty.call(DEFAULT_SETTINGS, key);
 }
 
+export function listItemProblem(key: SettingKey, value: string): string | undefined {
+  if (key === 'autolinks' && !parseAutoLink(value)) {
+    return tr('请检查正则、HTTPS 地址和捕获组。请使用简单规则，避免重复分组。');
+  }
+  if (key === 'worktree.copyIgnoredFiles' && /^(?:[\\/]|[a-z]:)|(?:^|[\\/])(?:\.\.?|\.git)(?:[\\/]|$)|\0/i.test(value)) {
+    return tr('请使用仓库内的相对路径，不能包含 .、.. 或 .git 路径段。');
+  }
+  if (key === 'branches.protectedPatterns' || key === 'graph.pinnedBranches' || key === 'log.excludedBranches') {
+    let name = value;
+    if (key === 'branches.protectedPatterns') name = name.replace(/\/\*$/, '');
+    if (key === 'log.excludedBranches') name = name.replace(/^refs\/(?:heads|remotes)\//, '');
+    if (!name || name.startsWith('refs/') || name.startsWith('-') || name === 'HEAD' ||
+        /[\x00-\x20\x7f~^:?*\\[]|\.\.|@\{|\.$/.test(name) ||
+        name.split('/').some((part) => !part || part.startsWith('.') || part.endsWith('.lock'))) {
+      return key === 'branches.protectedPatterns'
+        ? tr('请填写分支名或以 /* 结尾的前缀，例如 hotfix/*。')
+        : tr('请填写有效的分支名，不能包含空格或通配符。');
+    }
+  }
+}
+
 function clampInt(raw: unknown, min: number, max: number, fallback: number): number {
   const n = typeof raw === 'number' ? raw : Number(raw);
   if (!Number.isFinite(n)) return fallback;
@@ -138,6 +212,32 @@ export function sanitizeSettingValue<K extends SettingKey>(
   raw: unknown,
 ): GitSlateSettings[K] {
   switch (key) {
+    case 'sidebar.showShelves':
+    case 'sidebar.showSubmodules':
+    case 'log.foldLinearHistory':
+    case 'diff.wordHighlight':
+    case 'diff.wrapLines':
+    case 'submodules.openInNewWindow':
+    case 'appearance.compact':
+    case 'appearance.animations':
+    case 'performance.largeRepository':
+      return (typeof raw === 'boolean' ? raw : DEFAULT_SETTINGS[key]) as GitSlateSettings[K];
+    case 'commit.template':
+      return (typeof raw === 'string' ? raw : '') as GitSlateSettings[K];
+    case 'commit.defaultList':
+      return (typeof raw === 'string' ? raw.trim() : '') as GitSlateSettings[K];
+    case 'sidebar.hunkPreviewLines':
+      return clampInt(raw, 1, 60, DEFAULT_SETTINGS['sidebar.hunkPreviewLines']) as GitSlateSettings[K];
+    case 'log.rowHeight':
+      return clampInt(raw, 20, 40, DEFAULT_SETTINGS['log.rowHeight']) as GitSlateSettings[K];
+    case 'diff.contextLines':
+      return clampInt(raw, 1, 30, DEFAULT_SETTINGS['diff.contextLines']) as GitSlateSettings[K];
+    case 'inlineBlame.hoverDelay':
+      return clampInt(raw, 0, 2000, DEFAULT_SETTINGS['inlineBlame.hoverDelay']) as GitSlateSettings[K];
+    case 'editor.heatmapMode':
+      return pickEnum(raw, ['age', 'author', 'commit'] as const, DEFAULT_SETTINGS['editor.heatmapMode']) as GitSlateSettings[K];
+    case 'branches.cleanupSelection':
+      return pickEnum(raw, ['merged', 'gone', 'manual'] as const, DEFAULT_SETTINGS['branches.cleanupSelection']) as GitSlateSettings[K];
     case 'commit.wrapColumn':
       return (Number(raw) > 0 ? clampInt(raw, 20, 120, 0) : 0) as GitSlateSettings[K];
     case 'commitMode':
@@ -198,19 +298,33 @@ export function sanitizeSettingValue<K extends SettingKey>(
       return pickEnum(raw, ['default', 'rebase', 'ff-only'] as const, DEFAULT_SETTINGS['sync.pullStrategy']) as GitSlateSettings[K];
     case 'sync.autoFetchIntervalMinutes':
       return clampInt(raw, 0, 120, DEFAULT_SETTINGS['sync.autoFetchIntervalMinutes']) as GitSlateSettings[K];
+    case 'sidebar.sectionOrder':
+    case 'sidebar.collapsedSections':
+    case 'graph.pinnedBranches':
+    case 'log.excludedBranches':
+    case 'log.columns':
+    case 'branches.protectedPatterns':
     case 'autolinks':
     case 'worktree.copyIgnoredFiles': {
       if (!Array.isArray(raw)) {
-        return [...(key === 'autolinks' ? DEFAULT_SETTINGS.autolinks : DEFAULT_SETTINGS['worktree.copyIgnoredFiles'])] as GitSlateSettings[K];
+        return [...(DEFAULT_SETTINGS[key] as string[])] as GitSlateSettings[K];
       }
       const cleaned = Array.from(
         new Set(
           raw
             .filter((item): item is string => typeof item === 'string')
             .map((s) => s.trim())
-            .filter(Boolean),
+            .filter((value) => value && !listItemProblem(key, value)),
         ),
       );
+      if (key === 'sidebar.sectionOrder' || key === 'sidebar.collapsedSections') {
+        const sections = cleaned.filter((s) => SIDEBAR_SECTIONS.some((id) => id === s));
+        if (key === 'sidebar.sectionOrder') sections.push(...SIDEBAR_SECTIONS.filter((id) => !sections.includes(id)));
+        return sections as GitSlateSettings[K];
+      }
+      if (key === 'log.columns') return cleaned.filter((s) => LOG_COLUMNS.some((id) => id === s)) as GitSlateSettings[K];
+      if (key === 'graph.pinnedBranches') return cleaned.slice(0, 6) as GitSlateSettings[K];
+      if (key === 'autolinks') return cleaned.slice(0, 20) as GitSlateSettings[K];
       return cleaned as GitSlateSettings[K];
     }
     case 'statusBar.showWorktree':
@@ -231,10 +345,8 @@ export function settingValuesEqual<K extends SettingKey>(
   a: GitSlateSettings[K],
   b: GitSlateSettings[K],
 ): boolean {
-  if (key === 'worktree.copyIgnoredFiles' || key === 'autolinks') {
-    const arrA = a as string[];
-    const arrB = b as string[];
-    return arrA.length === arrB.length && arrA.every((v, i) => v === arrB[i]);
+  if (Array.isArray(a) && Array.isArray(b)) {
+    return a.length === b.length && a.every((v, i) => v === b[i]);
   }
   return a === b;
 }

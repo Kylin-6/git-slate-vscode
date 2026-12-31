@@ -1,3 +1,4 @@
+import { tr } from '../../../src/shared/i18n';
 import { References } from '../common/References';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import type {
@@ -205,7 +206,7 @@ export function InspectPane({ inspect, busy, postMessage, onOpenMenu }: InspectP
     const prevCommit = inspect.fileHistory[indexInFull + 1];
     const items: Array<ContextMenuItem | 'sep'> = [
       {
-        label: '查看此次提交差异 (聚焦此文件)',
+        label: tr('查看此次提交差异 (聚焦此文件)'),
         action: () =>
           postMessage({
             type: 'inspectOpenCommitDiff',
@@ -214,7 +215,7 @@ export function InspectPane({ inspect, busy, postMessage, onOpenMenu }: InspectP
           }),
       },
       {
-        label: '与当前工作区对比',
+        label: tr('与当前工作区对比'),
         action: () =>
           postMessage({
             type: 'inspectCompareWithWorking',
@@ -225,7 +226,7 @@ export function InspectPane({ inspect, busy, postMessage, onOpenMenu }: InspectP
     ];
     if (prevCommit) {
       items.push({
-        label: `与上一版本对比 (${prevCommit.shortHash})`,
+        label: tr('与上一版本对比 ({0})', prevCommit.shortHash),
         action: () =>
           postMessage({
             type: 'inspectCompareCommits',
@@ -237,12 +238,12 @@ export function InspectPane({ inspect, busy, postMessage, onOpenMenu }: InspectP
     }
     items.push(
       {
-        label: compareHashes.includes(item.hash) ? '取消双版本对比标记' : '加入双版本对比 (Ctrl+单击)',
+        label: compareHashes.includes(item.hash) ? tr('取消双版本对比标记') : tr('加入双版本对比 (Ctrl+单击)'),
         action: () => toggleCompareHash(item.hash),
       },
       'sep',
       {
-        label: '打开该版本只读快照',
+        label: tr('打开该版本只读快照'),
         action: () =>
           postMessage({
             type: 'inspectOpenSnapshot',
@@ -251,7 +252,7 @@ export function InspectPane({ inspect, busy, postMessage, onOpenMenu }: InspectP
           }),
       },
       {
-        label: `恢复当前文件到此版本 (${item.shortHash})...`,
+        label: tr('恢复当前文件到此版本 ({0})...', item.shortHash),
         action: () =>
           postMessage({
             type: 'inspectRestoreFile',
@@ -262,7 +263,7 @@ export function InspectPane({ inspect, busy, postMessage, onOpenMenu }: InspectP
       },
       'sep',
       {
-        label: '在三栏 Git 日志中定位',
+        label: tr('在三栏 Git 日志中定位'),
         action: () =>
           postMessage({
             type: 'inspectOpenInGitLog',
@@ -270,11 +271,11 @@ export function InspectPane({ inspect, busy, postMessage, onOpenMenu }: InspectP
           }),
       },
       {
-        label: `复制提交号 (${item.shortHash})`,
+        label: tr('复制提交号 ({0})', item.shortHash),
         action: () => postMessage({ type: 'copyText', text: item.hash }),
       },
       {
-        label: '复制提交说明',
+        label: tr('复制提交说明'),
         action: () => postMessage({ type: 'copyText', text: item.subject }),
       },
     );
@@ -285,9 +286,9 @@ export function InspectPane({ inspect, busy, postMessage, onOpenMenu }: InspectP
     return (
       <div class="wg-inspect-empty">
         <i class="codicon codicon-telescope wg-inspect-empty-icon" />
-        <div class="wg-inspect-empty-title">文件透视</div>
+        <div class="wg-inspect-empty-title">{tr('文件透视')}</div>
         <div class="wg-inspect-empty-desc">
-          在编辑器中打开 Git 仓库内的任意文件，即可实时查看光标行溯源、代码归属、演变脉冲图与历史时光机。
+          {tr('在编辑器中打开 Git 仓库内的任意文件，即可实时查看光标行溯源、代码归属、演变脉冲图与历史时光机。')}
         </div>
       </div>
     );
@@ -360,21 +361,21 @@ export function InspectPane({ inspect, busy, postMessage, onOpenMenu }: InspectP
           <div class="wg-inspect-file-meta" title={file.relPath}>
             <span class="wg-inspect-file-name">
               {file.fileName}
-              {file.isDirty && <span class="wg-inspect-dirty-dot" title="有未保存更改" />}
+              {file.isDirty && <span class="wg-inspect-dirty-dot" title={tr('有未保存更改')} />}
             </span>
             {file.dir && <span class="wg-inspect-file-dir">{file.dir}</span>}
           </div>
           <div class="wg-inspect-file-actions">
             <button
               class={`wg-icon-btn${inspect.pinned ? ' active' : ''}`}
-              title={inspect.pinned ? '已锁定当前文件（点击恢复自动跟随）' : '锁定当前文件（切换编辑器不跟随）'}
+              title={inspect.pinned ? tr('已锁定当前文件（点击恢复自动跟随）') : tr('锁定当前文件（切换编辑器不跟随）')}
               onClick={() => postMessage({ type: 'inspectTogglePin' })}
             >
               <i class={`codicon ${inspect.pinned ? 'codicon-pinned' : 'codicon-pin'}`} />
             </button>
             <button
               class="wg-icon-btn"
-              title="在三栏 Git 日志中筛选此文件完整历史"
+              title={tr('在三栏 Git 日志中筛选此文件完整历史')}
               onClick={() =>
                 postMessage({ type: 'inspectOpenInGitLog', pathFilter: file.relPath })
               }
@@ -383,7 +384,7 @@ export function InspectPane({ inspect, busy, postMessage, onOpenMenu }: InspectP
             </button>
             <button
               class="wg-icon-btn"
-              title="刷新文件透视"
+              title={tr('刷新文件透视')}
               disabled={busy || inspect.loadingHistory}
               onClick={() => postMessage({ type: 'inspectRefresh' })}
             >
@@ -406,7 +407,7 @@ export function InspectPane({ inspect, busy, postMessage, onOpenMenu }: InspectP
                       ? undefined
                       : AUTHOR_COLORS[idx % AUTHOR_COLORS.length],
                   }}
-                  title={`${a.name} · ${a.lines} 行 (${a.percent}%)`}
+                  title={tr('{0} · {1} 行 ({2}%)', a.name, a.lines, a.percent)}
                 />
               ))}
             </div>
@@ -416,7 +417,7 @@ export function InspectPane({ inspect, busy, postMessage, onOpenMenu }: InspectP
                   <span
                     key={a.isUncommitted ? '__uncommitted__' : a.name}
                     class="wg-ownership-author"
-                    title={`${a.name} · ${a.lines} 行 (${a.percent}%)`}
+                    title={tr('{0} · {1} 行 ({2}%)', a.name, a.lines, a.percent)}
                   >
                     <span
                       class={`wg-ownership-dot${a.isUncommitted ? ' uncommitted' : ''}`}
@@ -435,7 +436,7 @@ export function InspectPane({ inspect, busy, postMessage, onOpenMenu }: InspectP
                     class="wg-ownership-more"
                     title={inspect.ownership.authors
                       .slice(3)
-                      .map((a) => `${a.name}: ${a.lines} 行 (${a.percent}%)`)
+                      .map((a) => tr('{0}: {1} 行 ({2}%)', a.name, a.lines, a.percent))
                       .join('\n')}
                   >
                     +{inspect.ownership.authors.length - 3}
@@ -443,8 +444,7 @@ export function InspectPane({ inspect, busy, postMessage, onOpenMenu }: InspectP
                 )}
               </div>
               <span class="wg-ownership-total">
-                {inspect.ownership.totalLines} 行 · {inspect.fileHistory.length}
-                {inspect.hasMoreHistory ? '+' : ''} 提交
+                {tr('{0} 行 · {1}{2} 提交', inspect.ownership.totalLines, inspect.fileHistory.length, inspect.hasMoreHistory ? '+' : '')}
               </span>
             </div>
           </div>
@@ -460,24 +460,24 @@ export function InspectPane({ inspect, busy, postMessage, onOpenMenu }: InspectP
               <i
                 class={`codicon ${showingManualSelection ? 'codicon-git-commit' : 'codicon-target'}`}
               />
-              <span>{showingManualSelection ? '提交透视' : '当前行溯源'}</span>
+              <span>{showingManualSelection ? tr('提交透视') : tr('当前行溯源')}</span>
               {!showingManualSelection && lineRangeLabel && (
                 <span class="wg-inspect-line-badge">{lineRangeLabel}</span>
               )}
               {showingManualSelection && (
                 <button
                   class="wg-inspect-reset-pill"
-                  title="恢复跟随当前编辑器光标行"
+                  title={tr('恢复跟随当前编辑器光标行')}
                   onClick={() => postMessage({ type: 'inspectSelectCommit', hash: null })}
                 >
-                  回到当前行
+                  {tr('回到当前行')}
                 </button>
               )}
             </div>
             <div class="wg-inspect-nav">
               <button
                 class="wg-icon-btn"
-                title="上一个更早的提交"
+                title={tr('上一个更早的提交')}
                 disabled={!canStepOlder}
                 onClick={() => stepCommit(1)}
               >
@@ -485,7 +485,7 @@ export function InspectPane({ inspect, busy, postMessage, onOpenMenu }: InspectP
               </button>
               <button
                 class="wg-icon-btn"
-                title="下一个更新的提交"
+                title={tr('下一个更新的提交')}
                 disabled={!canStepNewer}
                 onClick={() => stepCommit(-1)}
               >
@@ -497,8 +497,8 @@ export function InspectPane({ inspect, busy, postMessage, onOpenMenu }: InspectP
           {showUncommittedCard ? (
             <div class="wg-inspect-uncommitted">
               <div class="wg-inspect-uncommitted-text">
-                <span class="wg-chip wg-chip-amber">未提交</span>
-                <span>当前光标所在行在工作区中已修改，尚未提交。</span>
+                <span class="wg-chip wg-chip-amber">{tr('未提交')}</span>
+                <span>{tr('当前光标所在行在工作区中已修改，尚未提交。')}</span>
               </div>
               <button
                 class="wg-mini-btn"
@@ -507,7 +507,7 @@ export function InspectPane({ inspect, busy, postMessage, onOpenMenu }: InspectP
                 }
               >
                 <i class="codicon codicon-diff" />
-                <span>查看工作区差异</span>
+                <span>{tr('查看工作区差异')}</span>
               </button>
             </div>
           ) : cardHash ? (
@@ -527,7 +527,7 @@ export function InspectPane({ inspect, busy, postMessage, onOpenMenu }: InspectP
                 </span>
                 <button
                   class="wg-inspect-hash-chip"
-                  title={`点击复制完整提交号 ${cardHash}`}
+                  title={tr('点击复制完整提交号 {0}', cardHash)}
                   onClick={() => postMessage({ type: 'copyText', text: cardHash })}
                 >
                   {cardShortHash}
@@ -543,7 +543,7 @@ export function InspectPane({ inspect, busy, postMessage, onOpenMenu }: InspectP
                   <span class={`wg-inspect-status-pill wg-status-${inspectedHistoryItem.status}`}>
                     {inspectedHistoryItem.status}
                   </span>
-                  <span class="wg-inspect-delta-label">本文件</span>
+                  <span class="wg-inspect-delta-label">{tr('本文件')}</span>
                   {inspectedHistoryItem.isBinary ? (
                     <span class="wg-file-dir">BIN</span>
                   ) : (
@@ -555,7 +555,7 @@ export function InspectPane({ inspect, busy, postMessage, onOpenMenu }: InspectP
                   {inspectedHistoryItem.origPath && (
                     <span
                       class="wg-inspect-rename-tag"
-                      title={`重命名自 ${inspectedHistoryItem.origPath}`}
+                      title={tr('重命名自 {0}', inspectedHistoryItem.origPath)}
                     >
                       ← {splitPath(inspectedHistoryItem.origPath).name}
                     </span>
@@ -573,7 +573,7 @@ export function InspectPane({ inspect, busy, postMessage, onOpenMenu }: InspectP
                       class="wg-inspect-link-btn"
                       onClick={() => setBodyExpanded((v) => !v)}
                     >
-                      {bodyExpanded ? '收起说明' : '展开完整说明'}
+                      {bodyExpanded ? tr('收起说明') : tr('展开完整说明')}
                     </button>
                   )}
                 </div>
@@ -583,7 +583,7 @@ export function InspectPane({ inspect, busy, postMessage, onOpenMenu }: InspectP
               <div class="wg-inspect-action-strip">
                 <button
                   class="wg-inspect-act-btn"
-                  title="在 GitSlate Diff 中查看此次提交并聚焦当前文件"
+                  title={tr('在 GitSlate Diff 中查看此次提交并聚焦当前文件')}
                   onClick={() =>
                     postMessage({
                       type: 'inspectOpenCommitDiff',
@@ -593,11 +593,11 @@ export function InspectPane({ inspect, busy, postMessage, onOpenMenu }: InspectP
                   }
                 >
                   <i class="codicon codicon-diff" />
-                  <span>差异</span>
+                  <span>{tr('差异')}</span>
                 </button>
                 <button
                   class="wg-inspect-act-btn"
-                  title="对比此历史版本与当前工作区"
+                  title={tr('对比此历史版本与当前工作区')}
                   onClick={() =>
                     postMessage({
                       type: 'inspectCompareWithWorking',
@@ -607,11 +607,11 @@ export function InspectPane({ inspect, busy, postMessage, onOpenMenu }: InspectP
                   }
                 >
                   <i class="codicon codicon-git-compare" />
-                  <span>比工作区</span>
+                  <span>{tr('比工作区')}</span>
                 </button>
                 <button
                   class="wg-inspect-act-btn"
-                  title="以只读编辑器打开该提交时的完整文件快照"
+                  title={tr('以只读编辑器打开该提交时的完整文件快照')}
                   onClick={() =>
                     postMessage({
                       type: 'inspectOpenSnapshot',
@@ -621,11 +621,11 @@ export function InspectPane({ inspect, busy, postMessage, onOpenMenu }: InspectP
                   }
                 >
                   <i class="codicon codicon-file-code" />
-                  <span>快照</span>
+                  <span>{tr('快照')}</span>
                 </button>
                 <button
                   class="wg-inspect-act-btn"
-                  title="在三栏 Git 日志中定位此提交"
+                  title={tr('在三栏 Git 日志中定位此提交')}
                   onClick={() =>
                     postMessage({
                       type: 'inspectOpenInGitLog',
@@ -634,7 +634,7 @@ export function InspectPane({ inspect, busy, postMessage, onOpenMenu }: InspectP
                   }
                 >
                   <i class="codicon codicon-git-commit" />
-                  <span>日志</span>
+                  <span>{tr('日志')}</span>
                 </button>
               </div>
 
@@ -647,7 +647,7 @@ export function InspectPane({ inspect, busy, postMessage, onOpenMenu }: InspectP
                   <i
                     class={`codicon ${coFilesExpanded ? 'codicon-chevron-down' : 'codicon-chevron-right'}`}
                   />
-                  <span>同次提交改动的文件</span>
+                  <span>{tr('同次提交改动的文件')}</span>
                   {inspectedDetail && (
                     <span class="wg-cofiles-meta">
                       <span class="wg-stat-add">+{inspectedDetail.totalAdditions}</span>
@@ -660,7 +660,7 @@ export function InspectPane({ inspect, busy, postMessage, onOpenMenu }: InspectP
                 {coFilesExpanded && (
                   <div class="wg-cofiles-list">
                     {inspect.loadingDetail && !inspectedDetail ? (
-                      <div class="wg-inspect-inline-hint">正在加载改动文件...</div>
+                      <div class="wg-inspect-inline-hint">{tr('正在加载改动文件...')}</div>
                     ) : inspectedDetail ? (
                       inspectedDetail.files.map((cf) => {
                         const { name, dir } = splitPath(cf.path);
@@ -702,7 +702,7 @@ export function InspectPane({ inspect, busy, postMessage, onOpenMenu }: InspectP
                         );
                       })
                     ) : (
-                      <div class="wg-inspect-inline-hint">暂无提交详情</div>
+                      <div class="wg-inspect-inline-hint">{tr('暂无提交详情')}</div>
                     )}
                   </div>
                 )}
@@ -710,7 +710,7 @@ export function InspectPane({ inspect, busy, postMessage, onOpenMenu }: InspectP
             </div>
           ) : (
             <div class="wg-inspect-inline-hint">
-              {inspect.loadingHistory ? '正在加载提交信息...' : '此文件尚无 Git 提交记录'}
+              {inspect.loadingHistory ? tr('正在加载提交信息...') : tr('此文件尚无 Git 提交记录')}
             </div>
           )}
         </div>
@@ -721,17 +721,17 @@ export function InspectPane({ inspect, busy, postMessage, onOpenMenu }: InspectP
             <i
               class={`codicon ${chartCollapsed ? 'codicon-chevron-right' : 'codicon-chevron-down'}`}
             />
-            <span class="wg-section-title">演变脉冲</span>
+            <span class="wg-section-title">{tr('演变脉冲')}</span>
             <div class="wg-section-meta" onClick={(e) => e.stopPropagation()}>
               <div class="wg-range-pills">
                 {([20, 50, 'all'] as ChartRange[]).map((r) => (
                   <button
                     key={String(r)}
                     class={`wg-range-pill${chartRange === r ? ' active' : ''}`}
-                    title={`显示最近 ${r === 'all' ? '已加载全部' : r} 次提交`}
+                    title={tr('显示最近 {0} 次提交', r === 'all' ? tr('已加载全部') : r)}
                     onClick={() => setChartRange(r)}
                   >
-                    {r === 'all' ? '全' : r}
+                    {r === 'all' ? tr('全') : r}
                   </button>
                 ))}
               </div>
@@ -742,7 +742,7 @@ export function InspectPane({ inspect, busy, postMessage, onOpenMenu }: InspectP
             <div class="wg-chart-wrap">
               {chartItems.length === 0 ? (
                 <div class="wg-inspect-inline-hint">
-                  {inspect.loadingHistory ? '正在绘制演变图...' : '暂无文件历史记录'}
+                  {inspect.loadingHistory ? tr('正在绘制演变图...') : tr('暂无文件历史记录')}
                 </div>
               ) : (
                 <>
@@ -888,7 +888,7 @@ export function InspectPane({ inspect, busy, postMessage, onOpenMenu }: InspectP
                       </>
                     ) : (
                       <span class="wg-chart-hint">
-                        单击定位 · 双击看差异 · Ctrl+单击选两版本对比
+                        {tr('单击定位 · 双击看差异 · Ctrl+单击选两版本对比')}
                       </span>
                     )}
                   </div>
@@ -921,11 +921,11 @@ export function InspectPane({ inspect, busy, postMessage, onOpenMenu }: InspectP
                       })
                     }
                   >
-                    对比差异
+                    {tr('对比差异')}
                   </button>
                   <button
                     class="wg-icon-btn"
-                    title="清除对比选择"
+                    title={tr('清除对比选择')}
                     onClick={() => setCompareHashes([])}
                   >
                     <i class="codicon codicon-close" />
@@ -936,11 +936,11 @@ export function InspectPane({ inspect, busy, postMessage, onOpenMenu }: InspectP
               <>
                 <span class="wg-compare-label">
                   <i class="codicon codicon-git-compare" />
-                  <span>已选 {compareHashes[0].slice(0, 7)}，再 Ctrl+单击另一版本即可对比</span>
+                  <span>{tr('已选 {0}，再 Ctrl+单击另一版本即可对比', compareHashes[0].slice(0, 7))}</span>
                 </span>
                 <button
                   class="wg-icon-btn"
-                  title="取消"
+                  title={tr('取消')}
                   onClick={() => setCompareHashes([])}
                 >
                   <i class="codicon codicon-close" />
@@ -960,17 +960,17 @@ export function InspectPane({ inspect, busy, postMessage, onOpenMenu }: InspectP
               class={`codicon ${lineHistCollapsed ? 'codicon-chevron-right' : 'codicon-chevron-down'}`}
             />
             <span class="wg-section-title">
-              {isSelection ? '选区演变' : '行历史'}
+              {isSelection ? tr('选区演变') : tr('行历史')}
             </span>
             <div class="wg-section-meta" onClick={(e) => e.stopPropagation()}>
               {!lineHistCollapsed && inspect.loadingLineHistory && historyRange && (
-                <span class="wg-lh-updating">更新中</span>
+                <span class="wg-lh-updating">{tr('更新中')}</span>
               )}
               {historyLabel && <span class="wg-inspect-line-badge">{historyLabel}</span>}
               {!lineHistCollapsed && (
                 <button
                   class="wg-icon-btn wg-lh-refresh"
-                  title="重新追踪当前行/选区历史"
+                  title={tr('重新追踪当前行/选区历史')}
                   disabled={inspect.loadingLineHistory || !lineBlame}
                   onClick={() =>
                     lineBlame &&
@@ -991,13 +991,13 @@ export function InspectPane({ inspect, busy, postMessage, onOpenMenu }: InspectP
             <div class="wg-line-hist-body" aria-busy={inspect.loadingLineHistory}>
               {!historyRange ? (
                 <div class="wg-inspect-inline-hint">
-                  {lineBlame || inspect.loadingLineHistory ? '正在追踪历史…' : '在编辑器中选择要追踪的行'}
+                  {lineBlame || inspect.loadingLineHistory ? tr('正在追踪历史…') : tr('在编辑器中选择要追踪的行')}
                 </div>
               ) : inspect.lineHistoryError ? (
                 <div class="wg-inspect-inline-hint">{inspect.lineHistoryError}</div>
               ) : inspect.lineHistory.length === 0 ? (
                 <div class="wg-inspect-inline-hint">
-                  {historyLabel} 暂无提交记录
+                  {tr('{0} 暂无提交记录', historyLabel)}
                 </div>
               ) : (
                 inspect.lineHistory.map((entry, idx) => {
@@ -1028,7 +1028,7 @@ export function InspectPane({ inspect, busy, postMessage, onOpenMenu }: InspectP
                         </div>
                         <button
                           class="wg-icon-btn wg-lh-diff-btn"
-                          title="查看此次提交差异"
+                          title={tr('查看此次提交差异')}
                           onClick={(e) => {
                             e.stopPropagation();
                             postMessage({
@@ -1067,11 +1067,11 @@ export function InspectPane({ inspect, busy, postMessage, onOpenMenu }: InspectP
             <i
               class={`codicon ${fileHistCollapsed ? 'codicon-chevron-right' : 'codicon-chevron-down'}`}
             />
-            <span class="wg-section-title">文件历史</span>
+            <span class="wg-section-title">{tr('文件历史')}</span>
             <div class="wg-section-meta" onClick={(e) => e.stopPropagation()}>
               <button
                 class={`wg-icon-btn${showHistoryFilter ? ' active' : ''}`}
-                title="筛选文件历史"
+                title={tr('筛选文件历史')}
                 onClick={() => {
                   setShowHistoryFilter((v) => !v);
                   if (showHistoryFilter) setHistoryFilter('');
@@ -1094,7 +1094,7 @@ export function InspectPane({ inspect, busy, postMessage, onOpenMenu }: InspectP
                   <input
                     type="text"
                     class="wg-branch-search"
-                    placeholder="按说明、作者或提交号筛选..."
+                    placeholder={tr('按说明、作者或提交号筛选...')}
                     value={historyFilter}
                     onInput={(e) =>
                       setHistoryFilter((e.currentTarget as HTMLInputElement).value)
@@ -1103,7 +1103,7 @@ export function InspectPane({ inspect, busy, postMessage, onOpenMenu }: InspectP
                   {historyFilter && (
                     <button
                       class="wg-input-clear"
-                      title="清除"
+                      title={tr('清除')}
                       onClick={() => setHistoryFilter('')}
                     >
                       <i class="codicon codicon-close" />
@@ -1113,10 +1113,10 @@ export function InspectPane({ inspect, busy, postMessage, onOpenMenu }: InspectP
               )}
 
               {inspect.loadingHistory && inspect.fileHistory.length === 0 ? (
-                <div class="wg-inspect-inline-hint">正在加载文件历史...</div>
+                <div class="wg-inspect-inline-hint">{tr('正在加载文件历史...')}</div>
               ) : filteredHistory.length === 0 ? (
                 <div class="wg-inspect-inline-hint">
-                  {historyFilter ? '没有匹配的提交记录' : '此文件暂无提交历史'}
+                  {historyFilter ? tr('没有匹配的提交记录') : tr('此文件暂无提交历史')}
                 </div>
               ) : (
                 <>
@@ -1128,7 +1128,7 @@ export function InspectPane({ inspect, busy, postMessage, onOpenMenu }: InspectP
                       <div
                         key={item.hash}
                         class={`wg-fh-row${isSelected ? ' selected' : ''}${compareIdx !== -1 ? ' compared' : ''}`}
-                        title={`${item.shortHash} · ${item.author} · ${item.exactTime}\n${item.subject}${item.origPath ? `\n重命名: ${item.origPath} → ${item.pathAtCommit}` : ''}\n单击透视 · 双击看差异 · Ctrl+单击双版本对比`}
+                        title={tr('{0} · {1} · {2}\n{3}{4}\n单击透视 · 双击看差异 · Ctrl+单击双版本对比', item.shortHash, item.author, item.exactTime, item.subject, item.origPath ? tr('\n重命名: {0} → {1}', item.origPath, item.pathAtCommit) : '')}
                         onClick={(e) => {
                           if (e.ctrlKey || e.metaKey) {
                             toggleCompareHash(item.hash);
@@ -1176,7 +1176,7 @@ export function InspectPane({ inspect, busy, postMessage, onOpenMenu }: InspectP
                             {item.origPath && (
                               <span
                                 class="wg-fh-rename"
-                                title={`重命名自 ${item.origPath}`}
+                                title={tr('重命名自 {0}', item.origPath)}
                               >
                                 ← {splitPath(item.origPath).name}
                               </span>
@@ -1191,7 +1191,7 @@ export function InspectPane({ inspect, busy, postMessage, onOpenMenu }: InspectP
                         >
                           <button
                             class="wg-icon-btn"
-                            title="查看此次提交差异"
+                            title={tr('查看此次提交差异')}
                             onClick={() =>
                               postMessage({
                                 type: 'inspectOpenCommitDiff',
@@ -1204,7 +1204,7 @@ export function InspectPane({ inspect, busy, postMessage, onOpenMenu }: InspectP
                           </button>
                           <button
                             class="wg-icon-btn"
-                            title="与当前工作区对比"
+                            title={tr('与当前工作区对比')}
                             onClick={() =>
                               postMessage({
                                 type: 'inspectCompareWithWorking',
@@ -1217,7 +1217,7 @@ export function InspectPane({ inspect, busy, postMessage, onOpenMenu }: InspectP
                           </button>
                           <button
                             class="wg-icon-btn"
-                            title="打开历史快照"
+                            title={tr('打开历史快照')}
                             onClick={() =>
                               postMessage({
                                 type: 'inspectOpenSnapshot',
@@ -1230,7 +1230,7 @@ export function InspectPane({ inspect, busy, postMessage, onOpenMenu }: InspectP
                           </button>
                           <button
                             class="wg-icon-btn"
-                            title="更多时光机操作"
+                            title={tr('更多时光机操作')}
                             onClick={(e) => openHistoryContextMenu(e, item, fullIdx)}
                           >
                             <i class="codicon codicon-ellipsis" />
@@ -1247,7 +1247,7 @@ export function InspectPane({ inspect, busy, postMessage, onOpenMenu }: InspectP
                         disabled={inspect.loadingMoreHistory}
                         onClick={() => postMessage({ type: 'inspectLoadMoreHistory' })}
                       >
-                        {inspect.loadingMoreHistory ? '正在加载更多...' : '加载更多历史'}
+                        {inspect.loadingMoreHistory ? tr('正在加载更多...') : tr('加载更多历史')}
                       </button>
                     </div>
                   )}

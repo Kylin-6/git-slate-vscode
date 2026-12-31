@@ -214,6 +214,11 @@ describe('patches, hunks and shelves', () => {
     const file = 'a b.txt';
     await write(file, edited);
     const hunks = await readHunks(root, file, false);
+    const [short] = await readHunks(root, file, false, 1);
+    expect(short.preview.lines).toHaveLength(1);
+    expect(short.preview.truncated).toBe(true);
+    expect(short.preview.id).toBe(hunks[0].preview.id);
+    expect(short.patch.equals(hunks[0].patch)).toBe(true);
     expect(hunks).toHaveLength(2);
     expect(hunks[0].preview.lines).toEqual(['-line 0', '+first']);
     await modifyHunk(root, hunks[0].patch, 'stage');

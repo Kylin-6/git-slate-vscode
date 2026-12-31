@@ -305,9 +305,20 @@ button:disabled {
   }
 }
 
+:root[data-animations="false"] *,
+:root[data-animations="false"] *::before,
+:root[data-animations="false"] *::after {
+  animation: none !important;
+  transition: none !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+
   .wg-busy-bar {
-    animation: none;
     background: var(--vscode-progressBar-background, var(--wg-accent));
   }
 }

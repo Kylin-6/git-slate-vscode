@@ -112,6 +112,37 @@ function buildDateFilterArgs(date: DateFilterPreset): string[] {
   }
 }
 
+const LOG_FORMAT = '%H%x1f%h%x1f%P%x1f%an%x1f%ae%x1f%at%x1f%D%x1f%s%x1e';
+
+interface HistoryPageOptions {
+  limit?: number;
+  skip?: number;
+  previous?: readonly GitLogCommitRow[];
+  signal?: AbortSignal;
+  tips?: BranchTips;
+  pinnedBranches?: string[];
+}
+
+async function readHistoryPage(
+  cwd: string, args: string[], limit: number, { skip = 0, previous, signal }: HistoryPageOptions,
+): Promise<RawCommitRecord[] | undefined> {
+  const read = async (start: number, count: number) => {
+    const result = await runGit([
+      'log', '--topo-order', '--decorate=full', `--max-count=${count}`, `--skip=${start}`, `--format=${LOG_FORMAT}`, ...args,
+    ], { cwd, signal, allowNonZeroExit: true });
+    return result.exitCode === 0 ? parseGitLogRecords(result.stdout) : undefined;
+  };
+
+  // Read one overlapping row. A changed boundary invalidates the cached prefix.
+  if (!skip && previous?.length && previous.length < limit) {
+    const start = previous.length - 1;
+    const tail = await read(start, limit + 1 - start);
+    if (!tail) return;
+    if (tail[0]?.hash === previous[start].hash) return [...previous.slice(0, start), ...tail];
+  }
+  return read(skip, limit + 1);
+}
+
 export interface CommitLogPageResult {
   commits: GitLogCommitRow[];
   hasMore: boolean;
@@ -122,7 +153,7 @@ export interface CommitLogPageResult {
 export async function getCommitLogPage(
   repoRoot: string,
   filter: GitLogFilter,
-  options: { limit?: number; skip?: number; includeTotalCount?: boolean | 'defer'; signal?: AbortSignal; tips?: BranchTips } = {},
+  options: HistoryPageOptions & { includeTotalCount?: boolean | 'defer' } = {},
 ): Promise<CommitLogPageResult> {
   const limit = options.limit ?? 200;
   const skip = options.skip ?? 0;
@@ -159,14 +190,13 @@ export async function getCommitLogPage(
     });
     if (revRes.exitCode === 0 && revRes.stdout.trim()) {
       const exactHash = revRes.stdout.trim();
-      const format = '%H%x1f%h%x1f%P%x1f%an%x1f%ae%x1f%at%x1f%D%x1f%s%x1e';
-      const showRes = await runGit(['show', '-s', '--decorate=full', `--format=${format}`, exactHash], {
+      const showRes = await runGit(['show', '-s', '--decorate=full', `--format=${LOG_FORMAT}`, exactHash], {
         cwd: repoRoot,
         signal: options.signal,
         allowNonZeroExit: true,
       });
       const recs = parseGitLogRecords(showRes.stdout);
-      const dag = computeDagLayout(recs);
+      const dag = computeDagLayout(recs, false, undefined, options.pinnedBranches);
       return {
         commits: recs.map((r, i) => ({
           ...r,
@@ -181,34 +211,13 @@ export async function getCommitLogPage(
     baseFilterArgs.push(`--grep=${trimmedSearch}`, '--regexp-ignore-case', '--fixed-strings');
   }
 
-  const format = '%H%x1f%h%x1f%P%x1f%an%x1f%ae%x1f%at%x1f%D%x1f%s%x1e';
-  const logArgs = [
-    'log',
-    '--topo-order',
-    '--decorate=full',
-    `--max-count=${limit + 1}`,
-    `--skip=${skip}`,
-    `--format=${format}`,
-    ...baseFilterArgs,
-    ...pathTail,
-  ];
-
-  const logRes = await runGit(logArgs, {
-    cwd: repoRoot,
-    signal: options.signal,
-    allowNonZeroExit: true,
-  });
-
-  if (logRes.exitCode !== 0) {
-    return { commits: [], hasMore: false, totalCount: 0 };
-  }
-
-  const parsed = parseGitLogRecords(logRes.stdout);
+  const parsed = await readHistoryPage(repoRoot, [...baseFilterArgs, ...pathTail], limit, options);
+  if (!parsed) return { commits: [], hasMore: false, totalCount: 0 };
   const hasMore = parsed.length > limit;
   const sliced = hasMore ? parsed.slice(0, limit) : parsed;
   const filtered = !!(trimmedSearch || filter.author || filter.path || filter.date !== 'all');
   const tips = filtered || filter.branch || filter.excludedRefs?.length ? undefined : options.tips;
-  const dag = computeDagLayout(sliced, filtered, tips);
+  const dag = computeDagLayout(sliced, filtered, tips, options.pinnedBranches);
 
   const commits: GitLogCommitRow[] = sliced.map((r, idx) => ({
     ...r,
@@ -498,19 +507,13 @@ export async function resolveTimelineBaseCommit(
 
 export async function getTimelineLogPage(
   repoRoot: string,
-  options: {
+  options: HistoryPageOptions & {
     scope: 'auto' | 'all' | 'current' | string;
     upstream?: string | null;
     includeUpstream?: boolean;
-    tips?: BranchTips;
-    limit?: number;
-    skip?: number;
-    signal?: AbortSignal;
   },
 ): Promise<TimelineLogPageResult> {
   const limit = options.limit ?? 80;
-  const skip = options.skip ?? 0;
-
   const revArgs: string[] = [];
   if (options.scope === 'all') {
     revArgs.push('--exclude=refs/gitslate/*', '--all');
@@ -525,31 +528,11 @@ export async function getTimelineLogPage(
     revArgs.push(options.scope);
   }
 
-  const format = '%H%x1f%h%x1f%P%x1f%an%x1f%ae%x1f%at%x1f%D%x1f%s%x1e';
-  const logArgs = [
-    'log',
-    '--topo-order',
-    '--decorate=full',
-    `--max-count=${limit + 1}`,
-    `--skip=${skip}`,
-    `--format=${format}`,
-    ...revArgs,
-  ];
-
-  const logRes = await runGit(logArgs, {
-    cwd: repoRoot,
-    signal: options.signal,
-    allowNonZeroExit: true,
-  });
-
-  if (logRes.exitCode !== 0) {
-    return { commits: [], hasMore: false };
-  }
-
-  const parsed = parseGitLogRecords(logRes.stdout);
+  const parsed = await readHistoryPage(repoRoot, revArgs, limit, options);
+  if (!parsed) return { commits: [], hasMore: false };
   const hasMore = parsed.length > limit;
   const sliced = hasMore ? parsed.slice(0, limit) : parsed;
-  const dag = computeDagLayout(sliced, false, options.scope === 'all' ? options.tips : undefined);
+  const dag = computeDagLayout(sliced, false, options.scope === 'all' ? options.tips : undefined, options.pinnedBranches);
 
   const commits: GitLogCommitRow[] = sliced.map((r, idx) => ({
     ...r,

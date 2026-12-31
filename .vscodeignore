@@ -1,4 +1,8 @@
 .vscode/
+.agents/
+.aws/
+.codex/
+.codegraph/
 .vscode-test/
 .github/
 .githooks/

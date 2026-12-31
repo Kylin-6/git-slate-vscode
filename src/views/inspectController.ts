@@ -1,3 +1,4 @@
+import { tr } from '../shared/i18n.js';
 import * as vscode from 'vscode';
 import type {
   CommitDetail,
@@ -47,8 +48,8 @@ function toInspectLineBlame(
     author: info.author,
     authorMail: info.authorMail,
     authorTime: info.authorTime,
-    relativeTime: info.isUncommitted ? '未提交' : formatDetailRelativeTime(info.authorTime),
-    exactTime: info.isUncommitted ? '当前工作区未提交更改' : formatExactDateTime(info.authorTime),
+    relativeTime: info.isUncommitted ? tr('未提交') : formatDetailRelativeTime(info.authorTime),
+    exactTime: info.isUncommitted ? tr('当前工作区未提交更改') : formatExactDateTime(info.authorTime),
     summary: info.summary,
     isUncommitted: info.isUncommitted,
   };

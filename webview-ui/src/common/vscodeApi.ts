@@ -14,6 +14,11 @@ let cachedApi: VsCodeApi<unknown> | undefined;
 
 export function getVsCodeApi<TOut>(): VsCodeApi<TOut> {
   if (!cachedApi) {
+    window.addEventListener('message', ({ data }) => {
+      if (data?.type !== 'appearance') return;
+      document.documentElement.dataset.compact = String(data.compact);
+      document.documentElement.dataset.animations = String(data.animations);
+    });
     if (typeof window.acquireVsCodeApi === 'function') {
       cachedApi = window.acquireVsCodeApi();
     } else {

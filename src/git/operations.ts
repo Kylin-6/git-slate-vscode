@@ -1,3 +1,4 @@
+import { tr } from '../shared/i18n.js';
 import * as fs from 'node:fs/promises';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -54,7 +55,7 @@ export async function checkCommitHead(cwd: string, expected?: CommitHead): Promi
   ]);
   const branch = ref.exitCode ? null : ref.stdout.trim().replace(/^refs\/heads\//, '');
   if (expected && (expected.headOid !== headOid || expected.branch !== branch)) {
-    throw new Error('分支或 HEAD 已改变，请刷新后核对提交范围');
+    throw new Error(tr('分支或 HEAD 已改变，请刷新后核对提交范围'));
   }
   return { headOid, branch };
 }
@@ -80,7 +81,7 @@ async function checkFilePaths(cwd: string, paths: string[], env: NodeJS.ProcessE
   const names = await runGit(['ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', ...paths], { cwd, env });
   const allowed = new Set(paths);
   if (names.stdout.split('\0').some((name) => name && !allowed.has(name))) {
-    throw new Error('所选文件路径已变成目录，请刷新工作区后重试');
+    throw new Error(tr('所选文件路径已变成目录，请刷新工作区后重试'));
   }
 }
 
@@ -96,7 +97,7 @@ export async function stageSelection(
     const staged = await runGit(['--literal-pathspecs', 'diff', '--cached', '--quiet', '--', ...files], {
       cwd, allowNonZeroExit: true,
     });
-    if (staged.exitCode) throw new Error('拆分的文件存在暂存改动，请先取消暂存');
+    if (staged.exitCode) throw new Error(tr('拆分的文件存在暂存改动，请先取消暂存'));
     await runGit(['apply', '--cached', '--whitespace=nowarn', '-'], {
       cwd, env, stdin: Buffer.concat(partial.map((p) => p.patch)),
     });
@@ -119,13 +120,13 @@ export async function commitSelectedPaths(
 ): Promise<string> {
   const message = options.message.trim();
   if (!message) {
-    throw new Error('提交信息不能为空');
+    throw new Error(tr('提交信息不能为空'));
   }
   const paths = Array.from(new Set(options.paths.filter(Boolean)));
   const partial = options.partial ?? [];
   const uniquePaths = [...paths, ...partial.map((p) => p.path)];
   if (uniquePaths.length === 0 && !options.amend) {
-    throw new Error('请至少勾选一个文件');
+    throw new Error(tr('请至少勾选一个文件'));
   }
 
   return withTemporaryIndex(async (env) => {
@@ -136,10 +137,10 @@ export async function commitSelectedPaths(
     ]);
     // commit-tree does not handle merge parents or the sequencer like git commit does.
     const operation = await detectRepoOperation(gitDir.stdout.trim(), 0);
-    if (operation) throw new Error(`${operation.label}，请先使用操作栏继续或中止`);
-    if (unmerged.stdout) throw new Error('请先解决冲突再按列表提交');
+    if (operation) throw new Error(tr('{0}，请先使用操作栏继续或中止', operation.label));
+    if (unmerged.stdout) throw new Error(tr('请先解决冲突再按列表提交'));
     const { headOid, branch } = head;
-    if (options.amend && !headOid) throw new Error('当前仓库还没有可修改的提交');
+    if (options.amend && !headOid) throw new Error(tr('当前仓库还没有可修改的提交'));
 
     if (headOid) {
       await runGit(['read-tree', headOid], { cwd: repoRoot, env });
@@ -153,7 +154,7 @@ export async function commitSelectedPaths(
     if (headOid && !options.amend) {
       const headTree = await revParseOrNull(repoRoot, `${headOid}^{tree}`);
       if (headTree === treeHash) {
-        throw new Error('所选文件相对于 HEAD 没有实际改动');
+        throw new Error(tr('所选文件相对于 HEAD 没有实际改动'));
       }
     }
 
@@ -210,7 +211,7 @@ export async function commitStaged(
 ): Promise<string> {
   const message = options.message.trim();
   if (!message) {
-    throw new Error('提交信息不能为空');
+    throw new Error(tr('提交信息不能为空'));
   }
   const args = ['commit', '-F', '-'];
   if (options.amend) {
@@ -225,7 +226,7 @@ export async function commitStaged(
 export async function undoLastCommit(repoRoot: string): Promise<void> {
   const headOid = await revParseOrNull(repoRoot, 'HEAD');
   if (!headOid) {
-    throw new Error('当前仓库还没有提交可撤销');
+    throw new Error(tr('当前仓库还没有提交可撤销'));
   }
   const parentOid = await revParseOrNull(repoRoot, 'HEAD~1');
   if (parentOid) {
@@ -294,7 +295,7 @@ export async function publishBranch(repoRoot: string, branch: string): Promise<v
   const remotes = remotesRes.stdout.trim().split(/\r?\n/).filter(Boolean);
   const remote = remotes.includes('origin') ? 'origin' : remotes[0];
   if (!remote) {
-    throw new Error('当前仓库未配置任何远程仓库 (remote)');
+    throw new Error(tr('当前仓库未配置任何远程仓库 (remote)'));
   }
   await runGit(['push', '-u', remote, branch], { cwd: repoRoot, timeoutMs: 60_000 });
 }
@@ -445,7 +446,7 @@ export async function stashPush(
     const check = await runGit(['--literal-pathspecs', 'diff', '--cached', '--quiet', '--', ...all], {
       cwd: repoRoot, allowNonZeroExit: true,
     });
-    if (check.exitCode) throw new Error('列表含拆分文件，请先取消所选文件的暂存');
+    if (check.exitCode) throw new Error(tr('列表含拆分文件，请先取消所选文件的暂存'));
     await withTemporaryIndex(async (env) => {
       await runGit(['read-tree', 'HEAD'], { cwd: repoRoot, env });
       await stageSelection(repoRoot, env, paths, partial);
@@ -463,7 +464,7 @@ export async function stashPush(
   }
   if (options.paths) {
     const paths = new Set(options.paths.filter(Boolean));
-    if (!paths.size) throw new Error('列表中没有可贮藏的文件');
+    if (!paths.size) throw new Error(tr('列表中没有可贮藏的文件'));
     // A normal path-limited stash still captures the entire index in its second parent.
     await withTemporaryIndex(async (env) => {
       const cwd = repoRoot;
@@ -480,7 +481,7 @@ export async function stashPush(
       await checkFilePaths(cwd, [...paths], env);
       const before = await revParseOrNull(cwd, 'refs/stash');
       await runGit([...args, '--', ...paths], { cwd, env });
-      if (await revParseOrNull(cwd, 'refs/stash') === before) throw new Error('所选文件没有可贮藏的变更');
+      if (await revParseOrNull(cwd, 'refs/stash') === before) throw new Error(tr('所选文件没有可贮藏的变更'));
       await runGit(['--literal-pathspecs', 'reset', '-q', head, '--', ...paths], { cwd });
     });
     return;

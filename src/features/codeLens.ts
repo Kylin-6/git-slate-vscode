@@ -1,3 +1,4 @@
+import { tr } from '../shared/i18n.js';
 import * as vscode from 'vscode';
 import type { RepoStore } from '../state/store.js';
 import type { BlameCache, BlameLineInfo } from '../git/blame.js';
@@ -56,9 +57,9 @@ export class GitCodeLens implements vscode.CodeLensProvider, vscode.Disposable {
         const { latest, authors } = summarizeBlock(map, range);
         if (latest) {
           shown.add(range.start.line);
-          const label = `${latest.author} · ${formatDetailRelativeTime(latest.authorTime)} · ${authors.size} 位贡献者`;
+          const label = tr('{0} · {1} · {2} 位贡献者', latest.author, formatDetailRelativeTime(latest.authorTime), authors.size);
           result.push(new vscode.CodeLens(new vscode.Range(range.start, range.start), {
-            title: label, tooltip: '查看选区历史、贡献者和提交差异',
+            title: label, tooltip: tr('查看选区历史、贡献者和提交差异'),
             command: 'gitslate.inspectSymbol', arguments: [doc.uri, range, symbol.name],
           }));
         }
@@ -84,15 +85,15 @@ export async function inspectSymbol(
   const { latest, authors } = summarizeBlock(map, range);
   if (!latest) return;
   const choice = await vscode.window.showQuickPick([
-    { label: '$(history) 追踪选区历史', action: 'history' },
-    { label: '$(diff) 查看最近修改', description: latest.summary, action: 'diff' },
-    { label: '$(git-commit) 在日志中定位', description: latest.shortHash, action: 'log' },
-    { label: '$(organization) 查看贡献者', description: `${authors.size} 人`, action: 'authors' },
+    { label: tr('$(history) 追踪选区历史'), action: 'history' },
+    { label: tr('$(diff) 查看最近修改'), description: latest.summary, action: 'diff' },
+    { label: tr('$(git-commit) 在日志中定位'), description: latest.shortHash, action: 'log' },
+    { label: tr('$(organization) 查看贡献者'), description: tr('{0} 人', authors.size), action: 'authors' },
   ], { placeHolder: name });
   if (!choice) return;
   if (choice.action === 'authors') {
     await vscode.window.showQuickPick([...authors].sort((a, b) => b[1] - a[1])
-      .map(([author, count]) => ({ label: author, description: `${count} 行` })), { placeHolder: name });
+      .map(([author, count]) => ({ label: author, description: tr('{0} 行', count) })), { placeHolder: name });
   } else if (choice.action === 'history') {
     if (vscode.window.activeTextEditor !== editor) return;
     editor.selection = new vscode.Selection(range.start, range.end);

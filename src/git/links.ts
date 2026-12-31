@@ -1,3 +1,4 @@
+import { tr } from '../shared/i18n.js';
 import { runGit } from './runner.js';
 import { referenceKind, referencePattern } from '../shared/references.js';
 
@@ -14,14 +15,14 @@ export function parseRemote(raw: string) {
 export async function getRemote(root: string) {
   const { stdout } = await runGit(['remote', 'get-url', 'origin'], { cwd: root, allowNonZeroExit: true });
   const remote = parseRemote(stdout);
-  if (!remote) throw new Error('需要 GitHub、GitLab 或 Gitee 的 origin 地址');
+  if (!remote) throw new Error(tr('需要 GitHub、GitLab 或 Gitee 的 origin 地址'));
   return remote;
 }
 
 type Remote = NonNullable<ReturnType<typeof parseRemote>>;
 
 export function referenceUrl(remote: Remote, reference: string): string {
-  if (reference.match(referencePattern)?.[0] !== reference) throw new Error('无效的引用');
+  if (reference.match(referencePattern)?.[0] !== reference) throw new Error(tr('无效的引用'));
   const id = reference.match(/\d+$/)![0];
   let section = 'issues';
   if (referenceKind(reference) === 'pull') {

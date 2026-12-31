@@ -1,3 +1,4 @@
+import { tr } from '../shared/i18n.js';
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import { runGit } from './runner.js';
@@ -7,7 +8,7 @@ export async function checkModulePath(root: string, relative: string): Promise<s
   const parts = relative.split('/');
   if (/^[\-/:]|^[a-z]:|[\\\0\r\n]/i.test(relative) ||
       parts.some((part) => !part || part === '.' || part === '..' || part.toLowerCase() === '.git')) {
-    throw new Error('请使用仓库内的相对目录路径');
+    throw new Error(tr('请使用仓库内的相对目录路径'));
   }
   let file = root;
   for (const part of parts) {
@@ -15,7 +16,7 @@ export async function checkModulePath(root: string, relative: string): Promise<s
     const stat = await fs.lstat(file).catch((error: NodeJS.ErrnoException) => {
       if (error.code !== 'ENOENT') throw error;
     });
-    if (stat && !stat.isDirectory()) throw new Error(`子模块路径不是普通目录：${relative}`);
+    if (stat && !stat.isDirectory()) throw new Error(tr('子模块路径不是普通目录：{0}', relative));
   }
   return file;
 }
@@ -27,7 +28,7 @@ export async function listSubmodules(root: string): Promise<SubmoduleInfo[]> {
     if (error.code !== 'ENOENT') throw error;
   });
   if (!exists) return [];
-  if (!exists.isFile()) throw new Error('.gitmodules 不是普通文件');
+  if (!exists.isFile()) throw new Error(tr('.gitmodules 不是普通文件'));
   const result = await runGit([
     'config', '--null', '--no-includes', '--file', '.gitmodules', '--get-regexp', '^submodule\\..*\\.path$',
   ], { cwd: root, allowNonZeroExit: true });
@@ -49,7 +50,7 @@ export async function listSubmodules(root: string): Promise<SubmoduleInfo[]> {
     modules.push(info);
     const git = await fs.lstat(path.join(cwd, '.git')).catch(() => undefined);
     if (!git) continue;
-    if (git.isSymbolicLink()) throw new Error(`跳过符号链接：${relative}/.git`);
+    if (git.isSymbolicLink()) throw new Error(tr('跳过符号链接：{0}/.git', relative));
     const status = await runGit([
       '--no-optional-locks', '-c', 'core.fsmonitor=false', 'status', '--porcelain=v2', '--branch', '-z',
       '--untracked-files=normal', '--ignore-submodules=all',
@@ -67,9 +68,9 @@ export async function updateSubmodule(
 ): Promise<void> {
   const fresh = (await listSubmodules(root)).find((s) => s.path === selected.path);
   if (!fresh || fresh.conflicted || fresh.expected !== selected.expected || fresh.current !== selected.current) {
-    throw new Error('子模块状态已变化或有冲突，请刷新后重试');
+    throw new Error(tr('子模块状态已变化或有冲突，请刷新后重试'));
   }
-  if (action === 'update' && fresh.dirty) throw new Error('子模块有未提交的改动，请先提交或贮藏');
+  if (action === 'update' && fresh.dirty) throw new Error(tr('子模块有未提交的改动，请先提交或贮藏'));
   const args = action === 'sync' ? ['sync'] : ['update', '--init', '--checkout'];
   await runGit(['--literal-pathspecs', '-c', 'protocol.ext.allow=never', 'submodule', ...args, '--', selected.path],
     { cwd: root, timeoutMs: 300_000 });
@@ -77,10 +78,10 @@ export async function updateSubmodule(
 
 export async function addSubmodule(root: string, url: string, relative: string): Promise<void> {
   if (!/^(?:https:\/\/[^/\s]+\/|ssh:\/\/[^/\s]+\/|git@[\w.-]+:)[^\s]+$/.test(url)) {
-    throw new Error('请使用 HTTPS 或 SSH 仓库地址');
+    throw new Error(tr('请使用 HTTPS 或 SSH 仓库地址'));
   }
   const target = await checkModulePath(root, relative);
-  if (await fs.lstat(target).then(() => true, () => false)) throw new Error('目标目录已存在');
+  if (await fs.lstat(target).then(() => true, () => false)) throw new Error(tr('目标目录已存在'));
   await runGit(['-c', 'protocol.ext.allow=never', 'submodule', 'add', '--', url, relative],
     { cwd: root, timeoutMs: 300_000 });
 }

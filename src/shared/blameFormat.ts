@@ -1,3 +1,4 @@
+import { tr } from './i18n.js';
 import type { BlameDateFormat, BlameDisplayFormat } from './settings.js';
 
 export interface InlineBlameFormatInput {
@@ -23,7 +24,7 @@ export function formatInlineBlameText(
   options: InlineBlameFormatOptions,
 ): string | null {
   if (input.isUncommitted) {
-    return options.showUncommitted ? '你 · 未提交的更改' : null;
+    return options.showUncommitted ? tr('你 · 未提交的更改') : null;
   }
 
   const summary = truncateSummary(input.summary, options.maxSummaryLength);
@@ -45,6 +46,6 @@ export function formatInlineBlameText(
 
 export function sampleFormattedDate(dateFormat: BlameDateFormat): string {
   if (dateFormat === 'iso') return '2026-12-23';
-  if (dateFormat === 'relative') return '3 小时前';
-  return '12月23日';
+  if (dateFormat === 'relative') return tr('3 小时前');
+  return tr('12月23日');
 }

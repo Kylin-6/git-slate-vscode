@@ -1,3 +1,4 @@
+import { tr } from '../shared/i18n.js';
 import * as vscode from 'vscode';
 import type {
   GitLogCommitRow,
@@ -7,8 +8,11 @@ import type {
 } from '../shared/protocol.js';
 import { getTimelineLogPage, resolveTimelineBaseCommit } from '../git/log.js';
 import type { TimelineDefaultScope } from '../shared/settings.js';
+import { readSetting } from '../configuration.js';
 
-const PAGE_SIZE = 80;
+function pageSize(): number {
+  return readSetting('performance.largeRepository') ? 40 : 80;
+}
 
 export class TimelineController implements vscode.Disposable {
   private branchScope: TimelineBranchScope;
@@ -106,7 +110,8 @@ export class TimelineController implements vscode.Disposable {
           upstream: snapshot?.upstream ?? null,
           includeUpstream: (snapshot?.behind ?? 0) > 0,
           tips: snapshot ?? undefined,
-          limit: PAGE_SIZE,
+          limit: pageSize(),
+          pinnedBranches: readSetting('graph.pinnedBranches'),
           skip: 0,
           signal: ctrl.signal,
         }),
@@ -144,14 +149,15 @@ export class TimelineController implements vscode.Disposable {
     this.onDidChange();
 
     try {
-      const nextCount = this.commits.length + PAGE_SIZE;
+      const nextCount = this.commits.length + pageSize();
       const page = await getTimelineLogPage(repoRoot, {
         scope: this.branchScope,
         upstream: snapshot?.upstream ?? null,
         includeUpstream: (snapshot?.behind ?? 0) > 0,
         limit: nextCount,
+        pinnedBranches: readSetting('graph.pinnedBranches'),
         tips: snapshot ?? undefined,
-        skip: 0,
+        previous: this.commits,
         signal,
       });
       if (signal?.aborted) return;
@@ -177,30 +183,30 @@ export class TimelineController implements vscode.Disposable {
 
     const items: ScopePickItem[] = [
       {
-        label: `$(git-branch) 自动`,
-        description: `当前分支 (${snapshot.branch}，落后时含上游)${this.branchScope === 'auto' ? ' · 已选' : ''}`,
+        label: tr('$(git-branch) 自动'),
+        description: tr('当前分支 ({0}，落后时含上游){1}', snapshot.branch, this.branchScope === 'auto' ? tr(' · 已选') : ''),
         scope: 'auto',
       },
       {
-        label: `$(target) 仅当前分支`,
-        description: `仅 HEAD (${snapshot.branch})${this.branchScope === 'current' ? ' · 已选' : ''}`,
+        label: tr('$(target) 仅当前分支'),
+        description: tr('仅 HEAD ({0}){1}', snapshot.branch, this.branchScope === 'current' ? tr(' · 已选') : ''),
         scope: 'current',
       },
       {
-        label: `$(repo-forked) 全部`,
-        description: `所有本地与远程分支${this.branchScope === 'all' ? ' · 已选' : ''}`,
+        label: tr('$(repo-forked) 全部'),
+        description: tr('所有本地与远程分支{0}', this.branchScope === 'all' ? tr(' · 已选') : ''),
         scope: 'all',
       },
     ];
 
     if (snapshot.localBranches.length > 0) {
-      items.push({ label: '本地分支', kind: vscode.QuickPickItemKind.Separator });
+      items.push({ label: tr('本地分支'), kind: vscode.QuickPickItemKind.Separator });
       for (const br of snapshot.localBranches) {
         items.push({
           label: `${br.isCurrent ? '$(check)' : '$(git-branch)'} ${br.name}`,
           description:
             this.branchScope === br.name
-              ? '已选'
+              ? tr('已选')
               : br.upstream
                 ? `→ ${br.upstream}`
                 : undefined,
@@ -210,18 +216,18 @@ export class TimelineController implements vscode.Disposable {
     }
 
     if (snapshot.remoteBranches.length > 0) {
-      items.push({ label: '远程分支', kind: vscode.QuickPickItemKind.Separator });
+      items.push({ label: tr('远程分支'), kind: vscode.QuickPickItemKind.Separator });
       for (const br of snapshot.remoteBranches) {
         items.push({
           label: `$(cloud) ${br.name}`,
-          description: this.branchScope === br.name ? '已选' : undefined,
+          description: this.branchScope === br.name ? tr('已选') : undefined,
           scope: br.name,
         });
       }
     }
 
     const picked = await vscode.window.showQuickPick(items, {
-      placeHolder: '选择时间线要显示的分支范围',
+      placeHolder: tr('选择时间线要显示的分支范围'),
       matchOnDescription: true,
     });
 

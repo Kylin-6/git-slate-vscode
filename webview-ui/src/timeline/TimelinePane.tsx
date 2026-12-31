@@ -1,3 +1,4 @@
+import { tr } from '../../../src/shared/i18n';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { laneStep } from '../../../src/shared/graph';
 import type {
@@ -157,7 +158,7 @@ function buildTimelinePills(commit: GitLogCommitRow): TimelinePill[] {
     pills.push({
       kind: 'local',
       label: loc.name,
-      title: loc.isCurrent ? `当前分支: ${loc.name}` : `本地分支: ${loc.name}`,
+      title: loc.isCurrent ? tr('当前分支: {0}', loc.name) : tr('本地分支: {0}', loc.name),
       isCurrent: Boolean(loc.isCurrent),
     });
 
@@ -169,7 +170,7 @@ function buildTimelinePills(commit: GitLogCommitRow): TimelinePill[] {
       pills.push({
         kind: 'remote-synced',
         label: '',
-        title: `远程跟踪分支: ${syncedRemote.name}`,
+        title: tr('远程跟踪分支: {0}', syncedRemote.name),
       });
     }
   }
@@ -179,7 +180,7 @@ function buildTimelinePills(commit: GitLogCommitRow): TimelinePill[] {
     pills.push({
       kind: 'remote-base',
       label: rem.name,
-      title: `远程分支: ${rem.name}`,
+      title: tr('远程分支: {0}', rem.name),
     });
   }
 
@@ -187,7 +188,7 @@ function buildTimelinePills(commit: GitLogCommitRow): TimelinePill[] {
     pills.push({
       kind: 'tag',
       label: tag.name,
-      title: `标签: ${tag.name}`,
+      title: tr('标签: {0}', tag.name),
     });
   }
 
@@ -455,23 +456,25 @@ export function TimelinePane({
     if (targetHash) setSelectedHash(targetHash);
     if (listRef.current) {
       const idx = targetHash ? commits.findIndex((c) => c.hash === targetHash) : 0;
-      listRef.current.scrollTo({ top: Math.max(0, idx * ROW_HEIGHT), behavior: 'smooth' });
+      const animate = document.documentElement.dataset.animations !== 'false' &&
+        !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      listRef.current.scrollTo({ top: Math.max(0, idx * ROW_HEIGHT), behavior: animate ? 'smooth' : 'instant' });
     }
   };
 
   const openMoreMenu = (e: MouseEvent) => {
     onOpenMenu(e, [
       {
-        label: timeline.branchScope === 'all' ? '切换为：自动（当前分支）' : '切换为：全部分支图',
+        label: timeline.branchScope === 'all' ? tr('切换为：自动（当前分支）') : tr('切换为：全部分支图'),
         action: () => postMessage({ type: 'timelineToggleAll' }),
       },
       {
-        label: '选择指定分支...',
+        label: tr('选择指定分支...'),
         action: () => postMessage({ type: 'timelineSelectBranch' }),
       },
       'sep',
       {
-        label: '刷新时间线',
+        label: tr('刷新时间线'),
         action: () => postMessage({ type: 'timelineRefresh' }),
       },
     ]);
@@ -482,15 +485,15 @@ export function TimelinePane({
     setSelectedHash(commit.hash);
     onOpenMenu(e, [
       {
-        label: '打开更改 (Diff)',
+        label: tr('打开更改 (Diff)'),
         action: () => postMessage({ type: 'timelineOpenCommitDiff', hash: commit.hash }),
       },
       {
-        label: '在 Git 日志中定位',
+        label: tr('在 Git 日志中定位'),
         action: () => postMessage({ type: 'timelineOpenInGitLog', hash: commit.hash }),
       },
       {
-        label: '与当前工作区对比',
+        label: tr('与当前工作区对比'),
         action: () => postMessage({ type: 'timelineOpenRangeDiff', fromHash: commit.hash }),
       },
       'sep',
@@ -499,11 +502,11 @@ export function TimelinePane({
         action: () => postMessage({ type: 'timelineCheckout', ref: commit.hash }),
       },
       {
-        label: '从此提交新建分支...',
+        label: tr('从此提交新建分支...'),
         action: () => postMessage({ type: 'timelineCreateBranch', hash: commit.hash }),
       },
       {
-        label: '创建标签...',
+        label: tr('创建标签...'),
         action: () => postMessage({ type: 'timelineCreateTag', hash: commit.hash }),
       },
       'sep',
@@ -529,11 +532,11 @@ export function TimelinePane({
       },
       'sep',
       {
-        label: `复制提交号 (${commit.shortHash})`,
+        label: tr('复制提交号 ({0})', commit.shortHash),
         action: () => postMessage({ type: 'copyText', text: commit.hash }),
       },
       {
-        label: '复制提交说明',
+        label: tr('复制提交说明'),
         action: () => postMessage({ type: 'copyText', text: commit.subject }),
       },
     ]);
@@ -578,11 +581,11 @@ export function TimelinePane({
 
   const scopeLabel =
     timeline.branchScope === 'auto'
-      ? '自动'
+      ? tr('自动')
       : timeline.branchScope === 'all'
-        ? '全部'
+        ? tr('全部')
         : timeline.branchScope === 'current'
-          ? '当前'
+          ? tr('当前')
           : timeline.branchScope;
 
   return (
@@ -590,7 +593,7 @@ export function TimelinePane({
       {!collapsed && (
         <div
           class="wg-tl-splitter"
-          title="拖动调整上下分栏比例（双击重置）"
+          title={tr('拖动调整上下分栏比例（双击重置）')}
           onMouseDown={onResizeStart}
           onDblClick={onResizeReset}
         />
@@ -598,10 +601,10 @@ export function TimelinePane({
 
       <div class="wg-tl-header" onClick={onToggleCollapsed}>
         <i class={`codicon ${collapsed ? 'codicon-chevron-right' : 'codicon-chevron-down'}`} />
-        <span class="wg-tl-title">时间线</span>
+        <span class="wg-tl-title">{tr('时间线')}</span>
         <button
           class={`wg-tl-scope-btn${timeline.branchScope !== 'auto' ? ' active' : ''}`}
-          title={`当前显示范围: ${scopeLabel}（点击切换分支范围）`}
+          title={tr('当前显示范围: {0}（点击切换分支范围）', scopeLabel)}
           onClick={(e) => {
             e.stopPropagation();
             postMessage({ type: 'timelineSelectBranch' });
@@ -615,15 +618,15 @@ export function TimelinePane({
         <div class="wg-tl-header-actions" onClick={(e) => e.stopPropagation()}>
           <button
             class={`wg-tl-pill-btn${showFilter || queryLower ? ' active' : ''}`}
-            title="筛选提交（说明 / 提交号 / 作者 / 分支）"
+            title={tr('筛选提交（说明 / 提交号 / 作者 / 分支）')}
             onClick={toggleFilter}
           >
             <IconSearch size={11} />
-            <span class="wg-tl-btn-label wg-tl-label-wide">筛选</span>
+            <span class="wg-tl-btn-label wg-tl-label-wide">{tr('筛选')}</span>
           </button>
           <button
             class="wg-tl-pill-btn head-btn"
-            title="定位到当前提交 (HEAD)"
+            title={tr('定位到当前提交 (HEAD)')}
             onClick={focusHead}
           >
             <IconHeadRing size={10} />
@@ -631,7 +634,7 @@ export function TimelinePane({
           </button>
           <button
             class="wg-tl-pill-btn accent-btn"
-            title="在独立窗口打开完整 Git 日志"
+            title={tr('在独立窗口打开完整 Git 日志')}
             onClick={() =>
               postMessage({
                 type: 'openGitLog',
@@ -642,12 +645,12 @@ export function TimelinePane({
               })
             }
           >
-            <span class="wg-tl-btn-label">日志</span>
+            <span class="wg-tl-btn-label">{tr('日志')}</span>
             <IconExpandLog size={11} />
           </button>
           <button
             class="wg-tl-hdr-btn"
-            title="更多时间线选项（全部分支 / 选择分支 / 刷新）"
+            title={tr('更多时间线选项（全部分支 / 选择分支 / 刷新）')}
             disabled={busy}
             onClick={openMoreMenu}
           >
@@ -663,7 +666,7 @@ export function TimelinePane({
             ref={filterInputRef}
             type="text"
             class="wg-tl-filter-input"
-            placeholder="筛选说明、提交号、作者或分支..."
+            placeholder={tr('筛选说明、提交号、作者或分支...')}
             value={filterQuery}
             onInput={(e) => setFilterQuery((e.currentTarget as HTMLInputElement).value)}
             onKeyDown={(e) => {
@@ -680,7 +683,7 @@ export function TimelinePane({
           )}
           <button
             class="wg-tl-filter-clear"
-            aria-label="关闭筛选"
+            aria-label={tr('关闭筛选')}
             onClick={() => {
               if (filterQuery) {
                 setFilterQuery('');
@@ -704,9 +707,9 @@ export function TimelinePane({
           onKeyDown={handleKeyDown}
         >
           {timeline.loading && commits.length === 0 ? (
-            <div class="wg-tl-empty">正在加载提交历史...</div>
+            <div class="wg-tl-empty">{tr('正在加载提交历史...')}</div>
           ) : visibleCommits.length === 0 ? (
-            <div class="wg-tl-empty">{queryLower ? '未找到匹配的提交' : '暂无提交记录'}</div>
+            <div class="wg-tl-empty">{queryLower ? tr('未找到匹配的提交') : tr('暂无提交记录')}</div>
           ) : (
             <>
               {visibleCommits.map((commit, rowIdx) => {
@@ -743,7 +746,7 @@ export function TimelinePane({
                       baseLane={baseLane}
                     />
 
-                    <span class="wg-tl-subject">{commit.subject || '(无提交说明)'}</span>
+                    <span class="wg-tl-subject">{commit.subject || tr('(无提交说明)')}</span>
 
                     {pills.length > 0 && (
                       <div class="wg-tl-pills">
@@ -777,7 +780,7 @@ export function TimelinePane({
                     >
                       <button
                         class="wg-tl-action-btn"
-                        title="打开更改"
+                        title={tr('打开更改')}
                         onClick={() =>
                           postMessage({ type: 'timelineOpenCommitDiff', hash: commit.hash })
                         }
@@ -786,7 +789,7 @@ export function TimelinePane({
                       </button>
                       <button
                         class="wg-tl-action-btn"
-                        title="在 Git 日志中定位"
+                        title={tr('在 Git 日志中定位')}
                         onClick={() =>
                           postMessage({ type: 'timelineOpenInGitLog', hash: commit.hash })
                         }
@@ -805,7 +808,7 @@ export function TimelinePane({
                     disabled={timeline.loadingMore}
                     onClick={() => postMessage({ type: 'timelineLoadMore' })}
                   >
-                    {timeline.loadingMore ? '正在加载更多...' : '加载更多提交'}
+                    {timeline.loadingMore ? tr('正在加载更多...') : tr('加载更多提交')}
                   </button>
                 </div>
               )}
@@ -824,7 +827,7 @@ export function TimelinePane({
             <span class="wg-tl-hover-author">{hoverTip.commit.author}</span>
             <span class="wg-tl-hover-time">{hoverTip.commit.relativeTime}</span>
           </div>
-          <div class="wg-tl-hover-subject">{hoverTip.commit.subject || '(无提交说明)'}</div>
+          <div class="wg-tl-hover-subject">{hoverTip.commit.subject || tr('(无提交说明)')}</div>
           {hoverTip.commit.refs.length > 0 && (
             <div class="wg-tl-hover-refs">
               {hoverTip.commit.refs.map((r) => (

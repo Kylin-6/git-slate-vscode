@@ -1,3 +1,4 @@
+import { tr } from '../shared/i18n.js';
 import * as vscode from 'vscode';
 import { getFileContentAtCommit } from '../git/inspect.js';
 
@@ -11,14 +12,14 @@ export class FileSnapshotProvider implements vscode.TextDocumentContentProvider 
     const pathAtCommit = params.get('path') ?? uri.path.replace(/^\/+/, '');
 
     if (!repoRoot || !hash || !pathAtCommit) {
-      return '// 无法加载历史快照：参数不完整';
+      return tr('// 无法加载历史快照：参数不完整');
     }
 
     try {
       return await getFileContentAtCommit(repoRoot, hash, pathAtCommit);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      return `// 无法读取 ${hash.slice(0, 7)}:${pathAtCommit}\n// ${msg}`;
+      return tr('// 无法读取 {0}:{1}\n// {2}', hash.slice(0, 7), pathAtCommit, msg);
     }
   }
 }

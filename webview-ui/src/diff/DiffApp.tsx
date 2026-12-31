@@ -1,3 +1,4 @@
+import { tr } from '../../../src/shared/i18n';
 import type { JSX } from 'preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type {
@@ -28,7 +29,7 @@ interface PairedRow {
 }
 
 const rowCache = new WeakMap<DiffHunk, PairedRow[]>();
-const spanCache = new WeakMap<DiffHunk, Map<DiffLine, SyntaxSpan[]>>();
+const spanCache = new WeakMap<DiffHunk, { words: boolean; spans: Map<DiffLine, SyntaxSpan[]> }>();
 
 function getPairedRows(hunk: DiffHunk): PairedRow[] {
   const cached = rowCache.get(hunk);
@@ -61,11 +62,11 @@ function getPairedRows(hunk: DiffHunk): PairedRow[] {
 }
 
 // Highlight whole hunks to preserve multi-line syntax, but only once across layouts.
-function getSpans(hunk: DiffHunk, filePath: string): Map<DiffLine, SyntaxSpan[]> {
+function getSpans(hunk: DiffHunk, filePath: string, words: boolean): Map<DiffLine, SyntaxSpan[]> {
   const cached = spanCache.get(hunk);
-  if (cached) return cached;
+  if (cached?.words === words) return cached.spans;
   const spans = highlightHunkLines(hunk, filePath);
-  if (hunk.lines.some((line) => line.type === 'delete')) {
+  if (words && hunk.lines.some((line) => line.type === 'delete')) {
     for (const { left, right } of getPairedRows(hunk)) {
       if (left && right && left !== right) {
         const wd = computeWordDiff(left.content, right.content);
@@ -74,7 +75,7 @@ function getSpans(hunk: DiffHunk, filePath: string): Map<DiffLine, SyntaxSpan[]>
       }
     }
   }
-  spanCache.set(hunk, spans);
+  spanCache.set(hunk, { words, spans });
   return spans;
 }
 
@@ -110,7 +111,7 @@ function PendingFile({ revision, index, rows }: { revision: number; index: numbe
   useLayoutEffect(() => {
     vscode.postMessage({ type: 'loadFile', revision, index });
   }, [revision, index]);
-  return <div class="wg-chunk-placeholder" style={{ height: rows * 1.5 + 'em' }}>正在加载差异…</div>;
+  return <div class="wg-chunk-placeholder" style={{ height: rows * 1.5 + 'em' }}>{tr('正在加载差异…')}</div>;
 }
 
 function renderSpans(spans: SyntaxSpan[] | null | undefined, fallback: string) {
@@ -150,6 +151,7 @@ const narrowEditor = '(max-width: 619px)';
 
 export function DiffApp() {
   const [payload, setPayload] = useState<CombinedDiffPayload | null>(null);
+  const [display, setDisplay] = useState({ wrapLines: true, wordHighlight: true });
   const [layout, setLayout] = useState<DiffLayoutMode>('unified');
   const [viewScope, setViewScope] = useState<ViewScopeMode>('single');
   const [showToc, setShowToc] = useState(() => !window.matchMedia(narrowEditor).matches);
@@ -416,6 +418,8 @@ export function DiffApp() {
           files[msg.index] = msg.file;
           return { ...prev, files };
         });
+      } else if (msg.type === 'diffDisplay') {
+        setDisplay(msg);
       } else if (msg.type === 'syntaxTheme') {
         const rootStyle = document.documentElement.style;
         for (const prevKey of appliedSyntaxVarsRef.current) {
@@ -508,7 +512,7 @@ export function DiffApp() {
   const renderUnifiedHunk = (
     file: DiffFile, hunk: DiffHunk, canSelectLines: boolean, start: number, selectedSet?: Set<number>,
   ) => {
-    const spans = getSpans(hunk, file.path);
+    const spans = getSpans(hunk, file.path, display.wordHighlight);
 
     return (
       <table class="wg-code-table">
@@ -531,14 +535,14 @@ export function DiffApp() {
               <tr key={idx} class={rowClass}>
                 <td
                   class="wg-ln"
-                  title="双击跳转到源文件对应行"
+                  title={tr('双击跳转到源文件对应行')}
                   onDblClick={() => openLine(file.path, jumpLine)}
                 >
                   {line.oldLine ?? ''}
                 </td>
                 <td
                   class="wg-ln"
-                  title="双击跳转到源文件对应行"
+                  title={tr('双击跳转到源文件对应行')}
                   onDblClick={() => openLine(file.path, jumpLine)}
                 >
                   {line.newLine ?? ''}
@@ -547,7 +551,7 @@ export function DiffApp() {
                   class={`wg-sign ${canSelectLines && isChangeLine ? 'selectable' : ''}`}
                   title={
                     canSelectLines && isChangeLine
-                      ? '点击选中此行（支持 Shift 连续多选）以进行单行暂存/丢弃'
+                      ? tr('点击选中此行（支持 Shift 连续多选）以进行单行暂存/丢弃')
                       : undefined
                   }
                   onClick={(e) => {
@@ -568,7 +572,7 @@ export function DiffApp() {
   };
 
   const renderSplitHunk = (file: DiffFile, hunk: DiffHunk, start: number) => {
-    const spans = getSpans(hunk, file.path);
+    const spans = getSpans(hunk, file.path, display.wordHighlight);
     return (
       <table class="wg-code-table">
         <tbody>
@@ -665,7 +669,7 @@ export function DiffApp() {
           </span>
           {isWorkingMode && (
             <span class={`wg-diff-tag ${file.staged ? 'staged' : ''}`}>
-              {file.isUntracked ? '未跟踪' : file.staged ? '已暂存' : '工作区'}
+              {file.isUntracked ? tr('未跟踪') : file.staged ? tr('已暂存') : tr('工作区')}
             </span>
           )}
           {file.additions > 0 && <span class="wg-stat-add">+{file.additions}</span>}
@@ -673,10 +677,10 @@ export function DiffApp() {
           <div class="wg-diff-actions" onClick={(e) => e.stopPropagation()}>
             <button
               class="wg-mini-btn"
-              title="在编辑器中打开"
+              title={tr('在编辑器中打开')}
               onClick={() => openLine(file.path, 1)}
             >
-              打开文件
+              {tr('打开文件')}
             </button>
             {isWorkingMode && (
               <>
@@ -690,7 +694,7 @@ export function DiffApp() {
                     })
                   }
                 >
-                  {file.staged ? '取消暂存' : '暂存'}
+                  {file.staged ? tr('取消暂存') : tr('暂存')}
                 </button>
                 {!file.staged && (
                   <button
@@ -703,7 +707,7 @@ export function DiffApp() {
                       })
                     }
                   >
-                    丢弃
+                    {tr('丢弃')}
                   </button>
                 )}
               </>
@@ -714,11 +718,10 @@ export function DiffApp() {
         {!isClosed && (
           <div>
             {file.isBinary ? (
-              <div class="wg-fallback-banner">二进制文件，暂不显示文本差异。</div>
+              <div class="wg-fallback-banner">{tr('二进制文件，暂不显示文本差异。')}</div>
             ) : file.isTooLarge ? (
               <div class="wg-fallback-banner">
-                文件改动过大{file.sizeKB ? ` (${file.sizeKB} KB)` : ''}
-                ，已启用降级保护。点击右上角「打开文件」在编辑器中查看。
+                {tr('文件改动过大{0}，已启用降级保护。点击右上角「打开文件」在编辑器中查看。', file.sizeKB ? ` (${file.sizeKB} KB)` : '')}
               </div>
             ) : file.deferred ? (
               <DiffChunk
@@ -727,7 +730,7 @@ export function DiffApp() {
                 render={() => <PendingFile index={idx} {...file.deferred!} />}
               />
             ) : file.hunks.length === 0 ? (
-              <div class="wg-fallback-banner">无文本行差异（可能是模式变更或空文件）。</div>
+              <div class="wg-fallback-banner">{tr('无文本行差异（可能是模式变更或空文件）。')}</div>
             ) : (
               file.hunks.map((hunk, hunkIdx) => {
                 const selectedIndices = selectedByHunk[hunk.id] ?? [];
@@ -753,8 +756,8 @@ export function DiffApp() {
                                 }
                               >
                                 {file.staged
-                                  ? `取消暂存选中 (${selectedIndices.length}行)`
-                                  : `暂存选中 (${selectedIndices.length}行)`}
+                                  ? tr('取消暂存选中 ({0}行)', selectedIndices.length)
+                                  : tr('暂存选中 ({0}行)', selectedIndices.length)}
                               </button>
                               {!file.staged && (
                                 <button
@@ -769,14 +772,14 @@ export function DiffApp() {
                                     })
                                   }
                                 >
-                                  丢弃选中 ({selectedIndices.length}行)
+                                  {tr('丢弃选中 ({0}行)', selectedIndices.length)}
                                 </button>
                               )}
                               <button
                                 class="wg-mini-btn"
                                 onClick={() => clearHunkSelection(hunk.id)}
                               >
-                                取消选择
+                                {tr('取消选择')}
                               </button>
                             </>
                           ) : (
@@ -792,7 +795,7 @@ export function DiffApp() {
                                   })
                                 }
                               >
-                                {file.staged ? '取消暂存此块' : '暂存此块'}
+                                {file.staged ? tr('取消暂存此块') : tr('暂存此块')}
                               </button>
                               {!file.staged && (
                                 <button
@@ -806,7 +809,7 @@ export function DiffApp() {
                                     })
                                   }
                                 >
-                                  丢弃此块
+                                  {tr('丢弃此块')}
                                 </button>
                               )}
                             </>
@@ -814,7 +817,9 @@ export function DiffApp() {
                         </div>
                       )}
                     </div>
-                    {renderHunk(file, hunk, canSelectLines, idx === activeIndex && hunkIdx === 0)}
+                    <div class={display.wrapLines ? '' : 'wg-code-nowrap'}>
+                      {renderHunk(file, hunk, canSelectLines, idx === activeIndex && hunkIdx === 0)}
+                    </div>
                   </div>
                 );
               })
@@ -826,7 +831,7 @@ export function DiffApp() {
   };
 
   if (!payload) {
-    return <div class="wg-diff-empty">正在加载合并差异...</div>;
+    return <div class="wg-diff-empty">{tr('正在加载合并差异...')}</div>;
   }
 
   const safeIndex =
@@ -839,7 +844,7 @@ export function DiffApp() {
         <div class="wg-diff-title-wrap">
           <button
             class="wg-icon-btn"
-            title={showToc ? '隐藏文件目录' : '显示文件目录'}
+            title={showToc ? tr('隐藏文件目录') : tr('显示文件目录')}
             onClick={() => setShowToc((v) => !v)}
           >
             <i
@@ -857,7 +862,7 @@ export function DiffApp() {
             <div class="wg-file-nav">
               <button
                 class="wg-icon-btn"
-                title="上一个文件 ([)"
+                title={tr('上一个文件 ([)')}
                 disabled={safeIndex <= 0}
                 onClick={() => jumpToFileIndex(safeIndex - 1, payload.files)}
               >
@@ -868,7 +873,7 @@ export function DiffApp() {
               </span>
               <button
                 class="wg-icon-btn"
-                title="下一个文件 (])"
+                title={tr('下一个文件 (])')}
                 disabled={safeIndex >= payload.files.length - 1}
                 onClick={() => jumpToFileIndex(safeIndex + 1, payload.files)}
               >
@@ -876,18 +881,18 @@ export function DiffApp() {
               </button>
             </div>
           )}
-          <div class="wg-segmented" title="单文件即时切换 / 全部文件连续视图">
+          <div class="wg-segmented" title={tr('单文件即时切换 / 全部文件连续视图')}>
             <button
               class={viewScope === 'single' ? 'active' : ''}
               onClick={() => switchViewScope('single')}
             >
-              单文件
+              {tr('单文件')}
             </button>
             <button
               class={viewScope === 'all' ? 'active' : ''}
               onClick={() => switchViewScope('all')}
             >
-              全部
+              {tr('全部')}
             </button>
           </div>
           <div class="wg-segmented">
@@ -895,16 +900,16 @@ export function DiffApp() {
               class={layout === 'unified' ? 'active' : ''}
               onClick={() => setLayout('unified')}
             >
-              统一视图
+              {tr('统一视图')}
             </button>
             <button class={layout === 'split' ? 'active' : ''} onClick={() => setLayout('split')}>
-              并排对比
+              {tr('并排对比')}
             </button>
           </div>
           {viewScope === 'all' && (
             <button
               class="wg-icon-btn"
-              title={allCollapsed ? '全部展开' : '全部折叠'}
+              title={allCollapsed ? tr('全部展开') : tr('全部折叠')}
               onClick={toggleAllFiles}
             >
               <i
@@ -914,7 +919,7 @@ export function DiffApp() {
           )}
           <button
             class="wg-icon-btn"
-            title="刷新差异"
+            title={tr('刷新差异')}
             onClick={() => vscode.postMessage({ type: 'refresh' })}
           >
             <i class="codicon codicon-refresh" />
@@ -923,7 +928,7 @@ export function DiffApp() {
       </div>
 
       {payload.files.length === 0 ? (
-        <div class="wg-diff-empty">当前没有可显示的差异内容</div>
+        <div class="wg-diff-empty">{tr('当前没有可显示的差异内容')}</div>
       ) : (
         <div class="wg-diff-body">
           {showToc && (
@@ -962,7 +967,7 @@ export function DiffApp() {
               </div>
               <div
                 class={`wg-diff-resizer${resizingToc ? ' dragging' : ''}`}
-                title="拖动调整文件目录宽度（双击重置）"
+                title={tr('拖动调整文件目录宽度（双击重置）')}
                 onMouseDown={startTocResize}
                 onDblClick={resetTocWidth}
               />

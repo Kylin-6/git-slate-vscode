@@ -1,7 +1,8 @@
 import * as fs from 'node:fs/promises';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import * as runner from '../../src/git/runner.js';
 import { cleanBranches, previewCleanup } from '../../src/git/cleanup.js';
 import { BlameCache } from '../../src/git/blame.js';
 import { runGit } from '../../src/git/runner.js';
@@ -32,6 +33,7 @@ import {
   applyHunkAction,
   applyLineAction,
   getWorkingCombinedDiff,
+  getRangeCombinedDiff,
   getCommitCombinedDiff,
 } from '../../src/git/diff.js';
 import { detectRepoOperation, runConflictOperation } from '../../src/git/conflict.js';
@@ -169,6 +171,38 @@ describe('real git workflow integration', () => {
     expect(all.pendingCount).toBeUndefined();
   });
 
+  it('reads only the next history page, keeps graph lanes continuous and retries if the boundary moved', async () => {
+    const git = (...args: string[]) => runGit(args, { cwd: repoRoot });
+    await git('switch', '-c', 'side');
+    await git('commit', '--allow-empty', '-m', 'topic');
+    await git('switch', 'main');
+    await git('commit', '--allow-empty', '-m', 'work');
+    await git('merge', '--no-ff', 'side', '-m', 'merge topic');
+    await git('commit', '--allow-empty', '-m', 'last');
+    const filter = { search: '', branch: '', author: '', date: 'all' as const, path: '' };
+    const first = await getCommitLogPage(repoRoot, filter, { limit: 3 });
+    const full = await getCommitLogPage(repoRoot, filter, { limit: 5 });
+    const options = { limit: 5, previous: first.commits };
+    const spy = vi.spyOn(runner, 'runGit');
+    try {
+      const next = await getCommitLogPage(repoRoot, filter, options);
+      const timeline = await getTimelineLogPage(repoRoot, { scope: 'all', ...options });
+      expect(next).toEqual(full);
+      expect(timeline).toEqual({ commits: full.commits, hasMore: false });
+      expect(spy).toHaveBeenCalledTimes(2);
+      for (const [args] of spy.mock.calls) {
+        expect(args).toEqual(expect.arrayContaining(['log', '--skip=2', '--max-count=4']));
+      }
+      await git('commit', '--allow-empty', '-m', 'new head');
+      const moved = await getCommitLogPage(repoRoot, filter, options);
+      expect(moved).toEqual(await getCommitLogPage(repoRoot, filter, { limit: 5 }));
+      expect(moved.hasMore).toBe(true);
+      expect(moved.commits[0].subject).toBe('new head');
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   it('protects defaults, unmerged work, remote defaults and other worktrees during branch cleanup', async () => {
     const git = async (...args: string[]) => (await runGit(args, { cwd: repoRoot })).stdout.trim();
     for (const name of ['done', 'develop', 'release/1', 'active', 'legacy', 'gone']) await git('branch', name);
@@ -185,6 +219,12 @@ describe('real git workflow integration', () => {
     expect(preview.branches.filter((b) => !b.blocked).map((b) => b.name)).toEqual(['done', 'gone']);
     expect(preview.branches.find((b) => b.name === 'gone')?.upstreamGone).toBe(true);
     expect(preview.branches.find((b) => b.name === 'active')?.blocked).toContain('工作树');
+    await expect(cleanBranches(repoRoot, preview, ['done'], ['done'])).rejects.toThrow('已取消');
+    await git('branch', 'review/keep');
+    await git('branch', 'reviewed');
+    const protectedPreview = await previewCleanup(repoRoot, ['review/*', 'done']);
+    expect(protectedPreview.branches.filter((b) => !b.blocked).map((b) => b.name)).toEqual(['gone', 'reviewed']);
+    await expect(cleanBranches(repoRoot, protectedPreview, ['review/keep'])).rejects.toThrow('已取消');
     await expect(cleanBranches(repoRoot, preview, ['done', 'wip'])).rejects.toThrow('已取消');
     expect(await git('branch', '--list', 'done')).toBe('done');
     await cleanBranches(repoRoot, preview, ['done', 'gone']);
@@ -273,6 +313,27 @@ describe('real git workflow integration', () => {
     await removeWorktree(repoRoot, wtPath);
     const afterRemove = await listWorktrees(repoRoot);
     expect(afterRemove).toHaveLength(1);
+  });
+
+  it('uses the chosen context for working, staged, commit and range diffs without changing file contents', async () => {
+    const filename = path.join(repoRoot, 'context.txt');
+    const before = Array.from({ length: 30 }, (_, i) => `line ${i}\n`).join('');
+    await fs.writeFile(filename, before);
+    await runGit(['add', 'context.txt'], { cwd: repoRoot });
+    await runGit(['commit', '-m', 'base'], { cwd: repoRoot });
+    const after = before.replace('line 14', 'replaced');
+    await fs.writeFile(filename, after);
+    const working = await getWorkingCombinedDiff(repoRoot, { contextLines: 1 });
+    expect(working.files[0].hunks[0].lines).toHaveLength(4);
+    await applyHunkAction(repoRoot, working.files[0], working.files[0].hunks[0], 'stage');
+    const staged = await getWorkingCombinedDiff(repoRoot, { contextLines: 6, stagedOnly: true });
+    expect(staged.files[0].hunks[0].lines).toHaveLength(14);
+    await runGit(['commit', '-m', 'update'], { cwd: repoRoot });
+    const commit = await getCommitCombinedDiff(repoRoot, 'HEAD', { contextLines: 4 });
+    const range = await getRangeCombinedDiff(repoRoot, 'HEAD~1', 'HEAD', { contextLines: 4 });
+    expect(commit.files[0].hunks[0].lines).toHaveLength(10);
+    expect(range.files[0].hunks[0].lines).toEqual(commit.files[0].hunks[0].lines);
+    expect(await fs.readFile(filename, 'utf8')).toBe(after);
   });
 
   it('stages and unstages individual hunks cleanly', async () => {

@@ -1,3 +1,4 @@
+import { tr } from '../shared/i18n.js';
 import * as vscode from 'vscode';
 import type { RepoStatusSnapshot } from '../shared/protocol.js';
 import { sanitizeSettingValue, type ActivityBadgeMode } from '../shared/settings.js';
@@ -39,16 +40,16 @@ export function computeActivityBadge(
 
   const details: string[] = [];
   if (dirtyRepos > 1) {
-    details.push(`${dirtyRepos} 个仓库`);
+    details.push(tr('{0} 个仓库', dirtyRepos));
   }
   if (totalConflicts > 0) {
-    details.push(`含 ${totalConflicts} 个冲突`);
+    details.push(tr('含 {0} 个冲突', totalConflicts));
   }
   const suffix = details.length > 0 ? `（${details.join('，')}）` : '';
 
   return {
     value: totalChanges,
-    tooltip: `GitSlate: ${totalChanges} 个未提交更改${suffix}`,
+    tooltip: tr('GitSlate: {0} 个未提交更改{1}', totalChanges, suffix),
   };
 }
 

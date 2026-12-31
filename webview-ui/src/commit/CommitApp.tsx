@@ -1,4 +1,7 @@
+import { tr } from '../../../src/shared/i18n';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
+import type { ComponentChildren } from 'preact';
+import { SIDEBAR_SECTIONS } from '../../../src/shared/settings';
 import type {
   CommitSidebarState,
   CommitWebviewMessage,
@@ -21,6 +24,10 @@ import { TimelinePane } from '../timeline/TimelinePane';
 import { InspectPane } from '../inspect/InspectPane';
 
 const vscode = getVsCodeApi<CommitWebviewMessage>();
+
+function orderedSections(order: string[], sections: Record<string, ComponentChildren>) {
+  return order.map((id) => sections[id]);
+}
 
 interface TreeNode {
   name: string;
@@ -129,6 +136,8 @@ export function CommitApp() {
   const [state, setState] = useState<CommitSidebarState | null>(null);
   const [activeTab, setActiveTab] = useState<SidebarTab>(readSavedActiveTab);
   const [draft, setDraft] = useState('');
+  const draftInput = useRef<HTMLTextAreaElement>(null);
+  const previousDefaults = useRef<string>();
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({ branches: true });
   const [collapsedDirs, setCollapsedDirs] = useState<Record<string, boolean>>({});
   const [branchQuery, setBranchQuery] = useState('');
@@ -224,6 +233,14 @@ export function CommitApp() {
     const onMsg = (ev: MessageEvent<ExtToCommitWebviewMessage>) => {
       const msg = ev.data;
       if (msg.type === 'state') {
+        const defaults = msg.state.sidebarVisibility.collapsedSections;
+        if (defaults && defaults.join() !== previousDefaults.current) {
+          previousDefaults.current = defaults.join();
+          setCollapsed((prev) => ({
+            ...prev,
+            ...Object.fromEntries(SIDEBAR_SECTIONS.map((id) => [id, defaults.includes(id)])),
+          }));
+        }
         setState(msg.state);
         if (pendingDraft.current?.repoId !== msg.state.activeRepoId ||
             pendingDraft.current?.listId !== msg.state.activeListId) {
@@ -324,7 +341,7 @@ export function CommitApp() {
         files.get(owner.get(file.path) ?? 'default')!.push(file);
       }
     }
-    return [{ id: 'default', name: '默认列表' }, ...state.lists]
+    return [{ id: 'default', name: tr('默认列表') }, ...state.lists]
       .map(({ id, name }) => ({ id, name, files: files.get(id)! }));
   }, [state?.lists, state?.snapshot, state?.commitMode, splits]);
   const stagedFiles = useMemo(() => changes?.filter((f) => f.staged) ?? [], [changes]);
@@ -360,7 +377,7 @@ export function CommitApp() {
   );
 
   if (!state) {
-    return <div class="wg-empty">正在加载仓库状态...</div>;
+    return <div class="wg-empty">{tr('正在加载仓库状态...')}</div>;
   }
 
   const { snapshot } = state;
@@ -404,8 +421,8 @@ export function CommitApp() {
   const commitCount =
     state.commitMode === 'changelist' ? commitPaths.length : stagedFiles.length;
   const blockedReason = state.commitMode === 'changelist' && snapshot?.operationState
-    ? `${snapshot.operationState.label}，请先使用操作栏继续或中止`
-    : snapshot?.changes.some((f) => f.conflicted) ? '请先解决冲突' : '';
+    ? tr('{0}，请先使用操作栏继续或中止', snapshot.operationState.label)
+    : snapshot?.changes.some((f) => f.conflicted) ? tr('请先解决冲突') : '';
   const canCommit =
     Boolean(snapshot) && !blockedReason &&
     !state.busy &&
@@ -442,25 +459,25 @@ export function CommitApp() {
       {
         label:
           state.commitMode === 'changelist'
-            ? '切换为：传统暂存区模式'
-            : '切换为：勾选直接提交 (Changelist)',
+            ? tr('切换为：传统暂存区模式')
+            : tr('切换为：勾选直接提交 (Changelist)'),
         action: toggleCommitMode,
       },
       'sep',
       ...(state.commitMode === 'changelist' ? [
-        { label: '新建变更列表…', action: () => changeList('create') },
+        { label: tr('新建变更列表…'), action: () => changeList('create') },
         ...(commitPaths.length ? [{
-          label: `移动勾选的 ${commitPaths.length} 个文件…`,
+          label: tr('移动勾选的 {0} 个文件…', commitPaths.length),
           action: () => changeList('move', undefined, commitPaths),
         }] : []),
       ] : []),
-      { label: '管理子模块…', action: () => {
+      { label: tr('管理子模块…'), action: () => {
         if (state.activeRepoId) vscode.postMessage({ type: 'submodules', repoId: state.activeRepoId, action: 'manage' });
       } },
-      { label: '导入 Git 补丁…', action: () => vscode.postMessage({ type: 'importPatch' }) },
-      { label: '新建分支...', action: () => vscode.postMessage({ type: 'branchCreate' }) },
-      { label: '新建工作树...', action: () => vscode.postMessage({ type: 'createWorktree' }) },
-      { label: '清理失效工作树 (Prune)', action: () => vscode.postMessage({ type: 'pruneWorktrees' }) },
+      { label: tr('导入 Git 补丁…'), action: () => vscode.postMessage({ type: 'importPatch' }) },
+      { label: tr('新建分支...'), action: () => vscode.postMessage({ type: 'branchCreate' }) },
+      { label: tr('新建工作树...'), action: () => vscode.postMessage({ type: 'createWorktree' }) },
+      { label: tr('清理失效工作树 (Prune)'), action: () => vscode.postMessage({ type: 'pruneWorktrees' }) },
     ]);
   };
 
@@ -474,11 +491,11 @@ export function CommitApp() {
         <button
           class="wg-sync-pill"
           disabled={state.busy}
-          title="抓取远程最新状态 (Fetch)"
+          title={tr('抓取远程最新状态 (Fetch)')}
           onClick={() => vscode.postMessage({ type: 'syncAction', action: 'fetch' })}
         >
           <i class="codicon codicon-cloud-download" />
-          <span class="wg-sync-label">抓取</span>
+          <span class="wg-sync-label">{tr('抓取')}</span>
         </button>
 
         <button
@@ -486,29 +503,29 @@ export function CommitApp() {
           disabled={state.busy || !canPull}
           title={
             snapshot.isDetached
-              ? '当前处于游离 HEAD 状态，无法拉取'
+              ? tr('当前处于游离 HEAD 状态，无法拉取')
               : !snapshot.upstream
-                ? '当前分支尚未关联远程分支'
+                ? tr('当前分支尚未关联远程分支')
                 : snapshot.behind > 0
-                  ? `从 ${snapshot.upstream} 拉取 ${snapshot.behind} 个提交 (Pull)`
-                  : `从 ${snapshot.upstream} 拉取 (Pull)`
+                  ? tr('从 {0} 拉取 {1} 个提交 (Pull)', snapshot.upstream, snapshot.behind)
+                  : tr('从 {0} 拉取 (Pull)', snapshot.upstream)
           }
           onClick={() => vscode.postMessage({ type: 'syncAction', action: 'pull' })}
         >
           <i class="codicon codicon-arrow-down" />
           {snapshot.behind > 0 && <span class="wg-sync-count">{snapshot.behind}</span>}
-          <span class="wg-sync-label">拉取</span>
+          <span class="wg-sync-label">{tr('拉取')}</span>
         </button>
 
         {needPublish ? (
           <button
             class="wg-sync-pill push-pending"
             disabled={state.busy}
-            title="发布当前分支到远程仓库 (Publish Branch)"
+            title={tr('发布当前分支到远程仓库 (Publish Branch)')}
             onClick={() => vscode.postMessage({ type: 'syncAction', action: 'publish' })}
           >
             <i class="codicon codicon-cloud-upload" />
-            <span class="wg-sync-label">发布</span>
+            <span class="wg-sync-label">{tr('发布')}</span>
           </button>
         ) : (
           <button
@@ -516,16 +533,16 @@ export function CommitApp() {
             disabled={state.busy || snapshot.isDetached}
             title={
               snapshot.isDetached
-                ? '当前处于游离 HEAD 状态，无法推送'
+                ? tr('当前处于游离 HEAD 状态，无法推送')
                 : snapshot.ahead > 0
-                  ? `推送 ${snapshot.ahead} 个提交到 ${snapshot.upstream ?? '远程'} (Push)`
-                  : `推送到 ${snapshot.upstream ?? '远程'} (Push)`
+                  ? tr('推送 {0} 个提交到 {1} (Push)', snapshot.ahead, snapshot.upstream ?? tr('远程'))
+                  : tr('推送到 {0} (Push)', snapshot.upstream ?? tr('远程'))
             }
             onClick={() => vscode.postMessage({ type: 'syncAction', action: 'push' })}
           >
             <i class="codicon codicon-arrow-up" />
             {snapshot.ahead > 0 && <span class="wg-sync-count">{snapshot.ahead}</span>}
-            <span class="wg-sync-label">推送</span>
+            <span class="wg-sync-label">{tr('推送')}</span>
           </button>
         )}
       </div>
@@ -552,7 +569,7 @@ export function CommitApp() {
     const onContextMenu = (e: MouseEvent) => {
       const items: ContextMenuState['items'] = [
         {
-          label: '打开合并差异',
+          label: tr('打开合并差异'),
           action: () =>
             vscode.postMessage({
               type: 'openCombinedDiff',
@@ -560,42 +577,42 @@ export function CommitApp() {
               stagedOnly: opts.isStagedGroup,
             }),
         },
-        { label: '打开源文件', action: () => vscode.postMessage({ type: 'openFile', path: file.path }) },
+        { label: tr('打开源文件'), action: () => vscode.postMessage({ type: 'openFile', path: file.path }) },
         {
-          label: '查看文件历史',
+          label: tr('查看文件历史'),
           action: () => vscode.postMessage({ type: 'openFileHistory', path: file.path }),
         },
         'sep',
       ];
       if (opts.showCheckbox) {
         if (split) items.push({
-          label: '取消拆分，整文件归入此列表',
+          label: tr('取消拆分，整文件归入此列表'),
           action: () => changeList('move', opts.listId, [file.path]),
         });
         items.push(
-          { label: split ? '整文件移至变更列表…' : '移至变更列表…', action: () => changeList('move', undefined, [file.path]) },
-          { label: split ? '搁置本组代码块…' : '搁置此文件…', action: () => changeList('shelve', opts.listId, [file.path]) },
-          { label: split ? '导出本组代码块补丁…' : '导出此文件补丁…', action: () => changeList('export', opts.listId, [file.path]) },
+          { label: split ? tr('整文件移至变更列表…') : tr('移至变更列表…'), action: () => changeList('move', undefined, [file.path]) },
+          { label: split ? tr('搁置本组代码块…') : tr('搁置此文件…'), action: () => changeList('shelve', opts.listId, [file.path]) },
+          { label: split ? tr('导出本组代码块补丁…') : tr('导出此文件补丁…'), action: () => changeList('export', opts.listId, [file.path]) },
         );
       }
       if (split) {
-        items.push('sep', { label: '复制相对路径', action: () => vscode.postMessage({ type: 'copyText', text: file.path }) });
+        items.push('sep', { label: tr('复制相对路径'), action: () => vscode.postMessage({ type: 'copyText', text: file.path }) });
         openMenu(e, items);
         return;
       }
       if (opts.isStagedGroup) {
         items.push({
-          label: '取消暂存',
+          label: tr('取消暂存'),
           action: () => vscode.postMessage({ type: 'unstagePaths', paths: [file.path] }),
         });
       } else {
         items.push({
-          label: '暂存更改',
+          label: tr('暂存更改'),
           action: () => vscode.postMessage({ type: 'stagePaths', paths: [file.path] }),
         });
       }
       items.push({
-        label: file.untracked ? '删除未跟踪文件' : '丢弃更改',
+        label: file.untracked ? tr('删除未跟踪文件') : tr('丢弃更改'),
         action: () =>
           vscode.postMessage({
             type: 'discardPaths',
@@ -605,12 +622,12 @@ export function CommitApp() {
       });
       if (file.untracked) {
         items.push({
-          label: '加入 .gitignore',
+          label: tr('加入 .gitignore'),
           action: () => vscode.postMessage({ type: 'addToGitignore', path: file.path }),
         });
       }
       items.push('sep', {
-        label: '复制相对路径',
+        label: tr('复制相对路径'),
         action: () => vscode.postMessage({ type: 'copyText', text: file.path }),
       });
       openMenu(e, items);
@@ -642,7 +659,7 @@ export function CommitApp() {
         {canExpand ? (
           <button
             class="wg-file-expand" aria-expanded={expanded}
-            title={expanded ? '收起代码块' : '展开代码块'}
+            title={expanded ? tr('收起代码块') : tr('展开代码块')}
             onClick={(e) => { e.stopPropagation(); setExpandedFile(expanded ? '' : rowKey); }}
           >
             <i class={`codicon codicon-chevron-${expanded ? 'down' : 'right'}`} />
@@ -660,12 +677,12 @@ export function CommitApp() {
         <FileIcon path={file.path} />
         <div class="wg-file-main">
           <span class="wg-file-name">{name}</span>
-          {opts.listId && file.untracked && <span class="wg-stat-add" title="未跟踪文件">U</span>}
+          {opts.listId && file.untracked && <span class="wg-stat-add" title={tr('未跟踪文件')}>U</span>}
           {!opts.compactName && dir && <span class="wg-file-dir">{dir}</span>}
         </div>
         <div class="wg-file-stats">
           {split ? (
-            <span class="wg-current-list">{split.hunks.filter((h) => h.listId === opts.listId).length} 块</span>
+            <span class="wg-current-list">{tr('{0} 块', split.hunks.filter((h) => h.listId === opts.listId).length)}</span>
           ) : file.isBinary ? (
             <span class="wg-file-dir">BIN</span>
           ) : (
@@ -678,7 +695,7 @@ export function CommitApp() {
         <div class="wg-file-hover-actions" onClick={(e) => e.stopPropagation()}>
           <button
             class="wg-icon-btn"
-            title="打开源文件"
+            title={tr('打开源文件')}
             onClick={() => vscode.postMessage({ type: 'openFile', path: file.path })}
           >
             <i class="codicon codicon-go-to-file" />
@@ -686,7 +703,7 @@ export function CommitApp() {
           {state.commitMode === 'staged' && (
             <button
               class="wg-icon-btn"
-              title={opts.isStagedGroup ? '取消暂存' : '暂存'}
+              title={opts.isStagedGroup ? tr('取消暂存') : tr('暂存')}
               onClick={() =>
                 vscode.postMessage({
                   type: opts.isStagedGroup ? 'unstagePaths' : 'stagePaths',
@@ -700,7 +717,7 @@ export function CommitApp() {
           {!opts.isStagedGroup && !split && (
             <button
               class="wg-icon-btn"
-              title={file.untracked ? '删除文件' : '丢弃更改'}
+              title={file.untracked ? tr('删除文件') : tr('丢弃更改')}
               onClick={() =>
                 vscode.postMessage({
                   type: 'discardPaths',
@@ -718,7 +735,7 @@ export function CommitApp() {
       {expanded && snapshot && (
         <FileHunks repoId={snapshot.repoId} path={file.path} staged={opts.isStagedGroup}
           listId={opts.showCheckbox ? opts.listId ?? 'default' : undefined} split={split}
-          beforeMove={flushDraft} busy={state.busy} updatedAt={snapshot.updatedAt} />
+          beforeMove={flushDraft} previewLines={state.hunkPreviewLines} busy={state.busy} updatedAt={snapshot.updatedAt} />
       )}
       </div>
     );
@@ -778,24 +795,24 @@ export function CommitApp() {
     const active = id && state.activeListId === id;
     const listMenu = (e: MouseEvent) => {
       const items: ContextMenuState['items'] = [];
-      if (id && !active) items.push({ label: '设为当前列表', action: () => changeList('activate', id) });
-      items.push({ label: '新建变更列表…', action: () => changeList('create') });
+      if (id && !active) items.push({ label: tr('设为当前列表'), action: () => changeList('activate', id) });
+      items.push({ label: tr('新建变更列表…'), action: () => changeList('create') });
       const selected = paths.filter((p) => isSelected(p, id));
       if (selected.length) items.push({
-        label: `移动勾选的 ${selected.length} 个文件…`,
+        label: tr('移动勾选的 {0} 个文件…', selected.length),
         action: () => changeList('move', undefined, selected),
       });
       if (selected.length) items.push(
-        { label: `搁置勾选的 ${selected.length} 个文件…`, action: () => changeList('shelve', id, selected) },
-        { label: '导出勾选文件的补丁…', action: () => changeList('export', id, selected) },
+        { label: tr('搁置勾选的 {0} 个文件…', selected.length), action: () => changeList('shelve', id, selected) },
+        { label: tr('导出勾选文件的补丁…'), action: () => changeList('export', id, selected) },
       );
       if (paths.length) {
-        items.push({ label: '导出整个列表的补丁…', action: () => changeList('export', id ?? 'default') });
-        items.push({ label: '贮藏整个列表…', action: () => changeList('stash', id ?? 'default') });
+        items.push({ label: tr('导出整个列表的补丁…'), action: () => changeList('export', id ?? 'default') });
+        items.push({ label: tr('贮藏整个列表…'), action: () => changeList('stash', id ?? 'default') });
       }
       if (id && id !== 'default') {
-        items.push('sep', { label: '重命名…', action: () => changeList('rename', id) },
-          { label: '删除列表…', action: () => changeList('remove', id) });
+        items.push('sep', { label: tr('重命名…'), action: () => changeList('rename', id) },
+          { label: tr('删除列表…'), action: () => changeList('remove', id) });
       }
       openMenu(e, items);
     };
@@ -845,14 +862,14 @@ export function CommitApp() {
               onChange={(e) => togglePaths(paths, e.currentTarget.checked, id)}
             />
           )}
-          <span class="wg-section-title" title={id ? `${title} · 单击切换到此列表` : title}>{title}</span>
+          <span class="wg-section-title" title={id ? tr('{0} · 单击切换到此列表', title) : title}>{title}</span>
           <div class="wg-section-meta">
             {addSum > 0 && <span class="wg-stat-add">+{addSum}</span>}
             {delSum > 0 && <span class="wg-stat-del">-{delSum}</span>}
             {!opts.showCheckbox && files.length > 0 && (
               <button
                 class="wg-icon-btn"
-                title={opts.isStagedGroup ? '全部取消暂存' : '全部暂存'}
+                title={opts.isStagedGroup ? tr('全部取消暂存') : tr('全部暂存')}
                 onClick={(e) => {
                   e.stopPropagation();
                   vscode.postMessage({
@@ -865,7 +882,7 @@ export function CommitApp() {
               </button>
             )}
             {opts.showCheckbox && sectionKey !== 'untracked' && (
-              <button class="wg-icon-btn" title="变更列表操作" onClick={listMenu}>
+              <button class="wg-icon-btn" title={tr('变更列表操作')} onClick={listMenu}>
                 <i class={`codicon ${id ? 'codicon-more' : 'codicon-list-selection'}`} />
               </button>
             )}
@@ -899,8 +916,8 @@ export function CommitApp() {
             }))}
             triggerIcon="codicon-repo"
             searchable={state.repos.length > 6}
-            searchPlaceholder="筛选仓库..."
-            title={snapshot?.repoRoot ?? '切换 Git 仓库'}
+            searchPlaceholder={tr('筛选仓库...')}
+            title={snapshot?.repoRoot ?? tr('切换 Git 仓库')}
             minMenuWidth={190}
             onChange={(repoId) => {
               flushDraft();
@@ -910,13 +927,13 @@ export function CommitApp() {
         ) : (
           <div class="wg-repo-title" title={snapshot?.repoRoot}>
             <i class="codicon codicon-repo" />
-            <span>{snapshot?.repoName ?? (state.activeRepoId ? '正在读取仓库…' : '未检测到 Git 仓库')}</span>
+            <span>{snapshot?.repoName ?? (state.activeRepoId ? tr('正在读取仓库…') : tr('未检测到 Git 仓库'))}</span>
           </div>
         )}
         <div class="wg-topbar-actions">
           <button
             class="wg-icon-btn"
-            title={activeTab === 'inspect' ? '刷新文件透视' : '刷新'}
+            title={activeTab === 'inspect' ? tr('刷新文件透视') : tr('刷新')}
             disabled={state.busy}
             onClick={() =>
               vscode.postMessage({
@@ -928,7 +945,7 @@ export function CommitApp() {
           </button>
           <button
             class="wg-icon-btn"
-            title="打开合并差异 (Combined Diff)"
+            title={tr('打开合并差异 (Combined Diff)')}
             disabled={!snapshot}
             onClick={() => vscode.postMessage({ type: 'openCombinedDiff' })}
           >
@@ -936,7 +953,7 @@ export function CommitApp() {
           </button>
           <button
             class="wg-icon-btn"
-            title="打开 Git 日志"
+            title={tr('打开 Git 日志')}
             disabled={!snapshot}
             onClick={() => vscode.postMessage({ type: 'openGitLog' })}
           >
@@ -945,7 +962,7 @@ export function CommitApp() {
           {activeTab === 'changes' && (
             <button
               class="wg-icon-btn"
-              title={state.viewMode === 'tree' ? '切换为平铺列表' : '切换为目录树'}
+              title={state.viewMode === 'tree' ? tr('切换为平铺列表') : tr('切换为目录树')}
               onClick={() =>
                 vscode.postMessage({
                   type: 'setViewMode',
@@ -960,12 +977,12 @@ export function CommitApp() {
           )}
           <button
             class="wg-icon-btn"
-            title="GitSlate 设置"
+            title={tr('GitSlate 设置')}
             onClick={() => vscode.postMessage({ type: 'openSettings' })}
           >
             <i class="codicon codicon-settings-gear" />
           </button>
-          <button class="wg-icon-btn" title="更多操作" onClick={openMoreMenu}>
+          <button class="wg-icon-btn" title={tr('更多操作')} onClick={openMoreMenu}>
             <i class="codicon codicon-ellipsis" />
           </button>
         </div>
@@ -977,11 +994,11 @@ export function CommitApp() {
             role="tab"
             aria-selected={activeTab === 'changes'}
             class={`wg-sidebar-tab${activeTab === 'changes' ? ' active' : ''}`}
-            title="提交、变更、工作树与时间线（按 Tab 切换）"
+            title={tr('提交、变更、工作树与时间线（按 Tab 切换）')}
             onClick={() => switchTab('changes')}
           >
             <i class="codicon codicon-source-control" />
-            <span>变更</span>
+            <span>{tr('变更')}</span>
             {snapshot && snapshot.changes.length + snapshot.untracked.length > 0 && (
               <span class="wg-tab-count">
                 {snapshot.changes.length + snapshot.untracked.length}
@@ -992,13 +1009,13 @@ export function CommitApp() {
             role="tab"
             aria-selected={activeTab === 'inspect'}
             class={`wg-sidebar-tab${activeTab === 'inspect' ? ' active' : ''}`}
-            title="当前文件透视：光标行溯源、代码归属、演变脉冲与时光机（按 Tab 切换）"
+            title={tr('当前文件透视：光标行溯源、代码归属、演变脉冲与时光机（按 Tab 切换）')}
             onClick={() => switchTab('inspect')}
           >
             <i class="codicon codicon-telescope" />
-            <span>透视</span>
+            <span>{tr('透视')}</span>
             {state.inspect.pinned && (
-              <span class="wg-tab-pin-dot" title="已锁定当前透视文件" />
+              <span class="wg-tab-pin-dot" title={tr('已锁定当前透视文件')} />
             )}
           </button>
         </div>
@@ -1014,19 +1031,23 @@ export function CommitApp() {
           onOpenMenu={openMenu}
         />
       ) : !snapshot && state.activeRepoId ? (
-        <div class="wg-empty">正在读取仓库状态…</div>
+        <div class="wg-empty">{tr('正在读取仓库状态…')}</div>
       ) : !snapshot ? (
         <div class="wg-empty">
-          当前工作区未发现 Git 仓库。
+          {tr('当前工作区未发现 Git 仓库。')}
           <br />
-          打开包含 `.git` 的文件夹后会自动加载。
+          {tr('打开包含 ')}<code>.git</code>{tr(' 的文件夹后会自动加载。')}
+          <br />
+          <button class="wg-btn-secondary" onClick={() => vscode.postMessage({ type: 'openGuide' })}>
+            {tr('打开快速入门')}
+          </button>
         </div>
       ) : (
         <>
           <div class="wg-branch-bar">
             <div
               class="wg-branch-name clickable"
-              title={`当前分支: ${snapshot.branch}（点击快速切换）`}
+              title={tr('当前分支: {0}（点击快速切换）', snapshot.branch)}
               onClick={() => vscode.postMessage({ type: 'switchBranchQuickPick' })}
             >
               <i class="codicon codicon-git-branch" />
@@ -1055,11 +1076,11 @@ export function CommitApp() {
                 <div class="wg-conflict-head">
                   <i class="codicon codicon-warning" />
                   <span class="wg-conflict-title">
-                    {snapshot.operationState?.label ?? '存在合并冲突'}
+                    {snapshot.operationState?.label ?? tr('存在合并冲突')}
                   </span>
                   {snapshot.changes.filter((c) => c.conflicted).length > 0 && (
                     <span class="wg-conflict-badge">
-                      {snapshot.changes.filter((c) => c.conflicted).length} 冲突
+                      {tr('{0} 冲突', snapshot.changes.filter((c) => c.conflicted).length)}
                     </span>
                   )}
                 </div>
@@ -1070,7 +1091,7 @@ export function CommitApp() {
                       disabled={
                         state.busy || snapshot.changes.some((c) => c.conflicted)
                       }
-                      title="解决全部冲突后继续"
+                      title={tr('解决全部冲突后继续')}
                       onClick={() =>
                         vscode.postMessage({
                           type: 'conflictAction',
@@ -1079,7 +1100,7 @@ export function CommitApp() {
                         })
                       }
                     >
-                      继续
+                      {tr('继续')}
                     </button>
                     {snapshot.operationState.canSkip && (
                       <button
@@ -1093,7 +1114,7 @@ export function CommitApp() {
                           })
                         }
                       >
-                        跳过
+                        {tr('跳过')}
                       </button>
                     )}
                     <button
@@ -1107,7 +1128,7 @@ export function CommitApp() {
                         })
                       }
                     >
-                      中止
+                      {tr('中止')}
                     </button>
                   </div>
                 )}
@@ -1121,7 +1142,7 @@ export function CommitApp() {
                           <div
                             key={`cf:${cf.path}`}
                             class="wg-conflict-file-row"
-                            title={`点击调用原生三路合并编辑器处理 ${cf.path}`}
+                            title={tr('点击调用原生三路合并编辑器处理 {0}', cf.path)}
                             onClick={() =>
                               vscode.postMessage({ type: 'openMergeEditor', path: cf.path })
                             }
@@ -1131,7 +1152,7 @@ export function CommitApp() {
                               <span class="wg-file-name">{name}</span>
                               {dir && <span class="wg-file-dir">{dir}</span>}
                             </div>
-                            <span class="wg-conflict-open-hint">合并</span>
+                            <span class="wg-conflict-open-hint">{tr('合并')}</span>
                           </div>
                         );
                       })}
@@ -1142,56 +1163,57 @@ export function CommitApp() {
 
             {lists.length > 0 ? lists.map((l) =>
               renderFileSection(l.id, l.name, l.files, {
-                showCheckbox: true, listId: l.id, emptyText: '拖入文件或右键移动到此列表',
+                showCheckbox: true, listId: l.id, emptyText: tr('拖入文件或右键移动到此列表'),
               }),
             ) : state.commitMode === 'changelist' ? (
               <>
-                {renderFileSection('changes', '更改', snapshot.changes, {
+                {renderFileSection('changes', tr('更改'), snapshot.changes, {
                   showCheckbox: true,
                   emptyText:
                     snapshot.changes.length === 0 && snapshot.untracked.length === 0
-                      ? '工作区干净，没有未提交的更改'
+                      ? tr('工作区干净，没有未提交的更改')
                       : undefined,
                 })}
                 {snapshot.untracked.length > 0 &&
-                  renderFileSection('untracked', '未跟踪文件', snapshot.untracked, {
+                  renderFileSection('untracked', tr('未跟踪文件'), snapshot.untracked, {
                     showCheckbox: true,
                   })}
               </>
             ) : (
               <>
                 {stagedFiles.length > 0 &&
-                  renderFileSection('staged', '已暂存的更改', stagedFiles, {
+                  renderFileSection('staged', tr('已暂存的更改'), stagedFiles, {
                     showCheckbox: false,
                     isStagedGroup: true,
                   })}
-                {renderFileSection('unstaged', '未暂存的更改', unstagedFiles, {
+                {renderFileSection('unstaged', tr('未暂存的更改'), unstagedFiles, {
                   showCheckbox: false,
                   isStagedGroup: false,
                   emptyText:
                     snapshot.changes.length === 0 && snapshot.untracked.length === 0
-                      ? '工作区干净，没有未提交的更改'
+                      ? tr('工作区干净，没有未提交的更改')
                       : undefined,
                 })}
                 {snapshot.untracked.length > 0 &&
-                  renderFileSection('untracked', '未跟踪文件', snapshot.untracked, {
+                  renderFileSection('untracked', tr('未跟踪文件'), snapshot.untracked, {
                     showCheckbox: false,
                     isStagedGroup: false,
                   })}
               </>
             )}
 
-            {state.sidebarVisibility.worktrees && (
-            <div class="wg-section">
+            {orderedSections(state.sidebarVisibility.sectionOrder ?? SIDEBAR_SECTIONS.slice(), {
+            worktrees: state.sidebarVisibility.worktrees && (
+            <div key="worktrees" class="wg-section">
               <div class="wg-section-header" onClick={() => toggleSection('worktrees')}>
                 <i
                   class={`codicon ${collapsed.worktrees ? 'codicon-chevron-right' : 'codicon-chevron-down'}`}
                 />
-                <span class="wg-section-title">工作树</span>
+                <span class="wg-section-title">{tr('工作树')}</span>
                 <div class="wg-section-meta" onClick={(e) => e.stopPropagation()}>
                   <button
                     class="wg-icon-btn"
-                    title="新建工作树"
+                    title={tr('新建工作树')}
                     onClick={() => vscode.postMessage({ type: 'createWorktree' })}
                   >
                     <i class="codicon codicon-add" />
@@ -1204,7 +1226,7 @@ export function CommitApp() {
                   <div
                     key={wt.path}
                     class="wg-worktree-row"
-                    title={`${wt.path}\n分支: ${wt.branch ?? 'DETACHED'}`}
+                    title={tr('{0}\n分支: {1}', wt.path, wt.branch ?? 'DETACHED')}
                     onClick={() => {
                       if (!wt.isCurrent) {
                         vscode.postMessage({
@@ -1218,18 +1240,18 @@ export function CommitApp() {
                     <i class="codicon codicon-folder-library" />
                     <div class="wg-wt-info">
                       <span class="wg-wt-name">{wt.name}</span>
-                      {wt.isCurrent && <span class="wg-pill wg-pill-current">当前</span>}
-                      {wt.isMerged && <span class="wg-pill wg-pill-merged">已合并</span>}
+                      {wt.isCurrent && <span class="wg-pill wg-pill-current">{tr('当前')}</span>}
+                      {wt.isMerged && <span class="wg-pill wg-pill-merged">{tr('已合并')}</span>}
                       {!wt.isMain && wt.branch && <span class="wg-wt-branch">{wt.branch}</span>}
                     </div>
                     {wt.changeCount > 0 && (
-                      <span class="wg-wt-count">{wt.changeCount} 个改动</span>
+                      <span class="wg-wt-count">{tr('{0} 个改动', wt.changeCount)}</span>
                     )}
                     <div class="wg-wt-actions" onClick={(e) => e.stopPropagation()}>
                       {!wt.isCurrent && (
                         <button
                           class="wg-icon-btn"
-                          title="在新窗口打开"
+                          title={tr('在新窗口打开')}
                           onClick={() =>
                             vscode.postMessage({
                               type: 'openWorktree',
@@ -1244,7 +1266,7 @@ export function CommitApp() {
                       {!wt.isMain && !wt.isCurrent && (
                         <button
                           class="wg-icon-btn"
-                          title="移除工作树"
+                          title={tr('移除工作树')}
                           onClick={() =>
                             vscode.postMessage({
                               type: 'removeWorktree',
@@ -1259,23 +1281,27 @@ export function CommitApp() {
                   </div>
                 ))}
             </div>
-            )}
+            ),
 
-            {snapshot.hasSubmodules && (
-              <SubmodulesPane key={`modules-${snapshot.repoId}`} repoId={snapshot.repoId} head={snapshot.headOid} busy={state.busy} />
-            )}
-            {state.sidebarVisibility.stashes && <ShelfPane key={snapshot.repoId} repoId={snapshot.repoId} busy={state.busy} />}
-            {state.sidebarVisibility.stashes && (
-            <div class="wg-section">
+            submodules: state.sidebarVisibility.submodules !== false && snapshot.hasSubmodules && (
+              <SubmodulesPane key={`modules-${snapshot.repoId}-${collapsed.submodules}`}
+                initiallyOpen={collapsed.submodules === false} repoId={snapshot.repoId} head={snapshot.headOid} busy={state.busy} />
+            ),
+            shelves: state.sidebarVisibility.shelves !== false && (
+              <ShelfPane key={`shelves-${snapshot.repoId}-${collapsed.shelves}`}
+                initiallyOpen={collapsed.shelves === false} repoId={snapshot.repoId} busy={state.busy} />
+            ),
+            stashes: state.sidebarVisibility.stashes && (
+            <div key="stashes" class="wg-section">
               <div class="wg-section-header" onClick={() => toggleSection('stashes')}>
                 <i
                   class={`codicon ${collapsed.stashes ? 'codicon-chevron-right' : 'codicon-chevron-down'}`}
                 />
-                <span class="wg-section-title">贮藏</span>
+                <span class="wg-section-title">{tr('贮藏')}</span>
                 <div class="wg-section-meta" onClick={(e) => e.stopPropagation()}>
                   <button
                     class="wg-icon-btn"
-                    title="新建贮藏 (Stash)"
+                    title={tr('新建贮藏 (Stash)')}
                     disabled={
                       state.busy ||
                       (snapshot.changes.length === 0 && snapshot.untracked.length === 0)
@@ -1292,7 +1318,7 @@ export function CommitApp() {
                   <div
                     key={st.ref}
                     class="wg-worktree-row"
-                    title={`${st.ref} · ${st.message}\n点击查看差异`}
+                    title={tr('{0} · {1}\n点击查看差异', st.ref, st.message)}
                     onClick={() =>
                       vscode.postMessage({ type: 'openCommitDiff', hash: st.hash })
                     }
@@ -1305,21 +1331,21 @@ export function CommitApp() {
                     <div class="wg-wt-actions" onClick={(e) => e.stopPropagation()}>
                       <button
                         class="wg-icon-btn"
-                        title="应用贮藏 (Apply)"
+                        title={tr('应用贮藏 (Apply)')}
                         onClick={() => vscode.postMessage({ type: 'stashApply', ref: st.ref })}
                       >
                         <i class="codicon codicon-debug-step-into" />
                       </button>
                       <button
                         class="wg-icon-btn"
-                        title="弹出贮藏 (Pop)"
+                        title={tr('弹出贮藏 (Pop)')}
                         onClick={() => vscode.postMessage({ type: 'stashPop', ref: st.ref })}
                       >
                         <i class="codicon codicon-export" />
                       </button>
                       <button
                         class="wg-icon-btn"
-                        title="删除贮藏 (Drop)"
+                        title={tr('删除贮藏 (Drop)')}
                         onClick={() => vscode.postMessage({ type: 'stashDrop', ref: st.ref })}
                       >
                         <i class="codicon codicon-trash" />
@@ -1328,19 +1354,19 @@ export function CommitApp() {
                   </div>
                 ))}
             </div>
-            )}
+            ),
 
-            {state.sidebarVisibility.branches && (
-            <div class="wg-section">
+            branches: state.sidebarVisibility.branches && (
+            <div key="branches" class="wg-section">
               <div class="wg-section-header" onClick={() => toggleSection('branches')}>
                 <i
                   class={`codicon ${collapsed.branches ? 'codicon-chevron-right' : 'codicon-chevron-down'}`}
                 />
-                <span class="wg-section-title">分支</span>
+                <span class="wg-section-title">{tr('分支')}</span>
                 <div class="wg-section-meta" onClick={(e) => e.stopPropagation()}>
                   <button
                     class="wg-icon-btn"
-                    title="筛选分支"
+                    title={tr('筛选分支')}
                     onClick={() => {
                       if (showBranchSearch) {
                         setShowBranchSearch(false);
@@ -1357,7 +1383,7 @@ export function CommitApp() {
                   </button>
                   <button
                     class="wg-icon-btn"
-                    title="预览并清理已合并分支"
+                    title={tr('预览并清理已合并分支')}
                     disabled={state.busy}
                     onClick={() => vscode.postMessage({ type: 'cleanupBranches' })}
                   >
@@ -1365,7 +1391,7 @@ export function CommitApp() {
                   </button>
                   <button
                     class="wg-icon-btn"
-                    title="新建分支"
+                    title={tr('新建分支')}
                     disabled={state.busy}
                     onClick={() => vscode.postMessage({ type: 'branchCreate' })}
                   >
@@ -1379,7 +1405,7 @@ export function CommitApp() {
                   if (br.isRemote) {
                     openMenu(e, [
                       {
-                        label: '检出为本地跟踪分支',
+                        label: tr('检出为本地跟踪分支'),
                         action: () =>
                           vscode.postMessage({
                             type: 'branchCheckout',
@@ -1388,29 +1414,29 @@ export function CommitApp() {
                           }),
                       },
                       {
-                        label: '合并到当前分支',
+                        label: tr('合并到当前分支'),
                         action: () =>
                           vscode.postMessage({ type: 'branchMerge', name: br.name }),
                       },
                       {
-                        label: '变基到此分支 (Rebase)',
+                        label: tr('变基到此分支 (Rebase)'),
                         action: () =>
                           vscode.postMessage({ type: 'branchRebase', name: br.name }),
                       },
                       'sep',
                       {
-                        label: '从此分支新建分支...',
+                        label: tr('从此分支新建分支...'),
                         action: () =>
                           vscode.postMessage({ type: 'branchCreate', fromRef: br.name }),
                       },
                       {
-                        label: '在 Git 日志中查看',
+                        label: tr('在 Git 日志中查看'),
                         action: () =>
                           vscode.postMessage({ type: 'openGitLog', branchFilter: br.name }),
                       },
                       'sep',
                       {
-                        label: '复制分支名',
+                        label: tr('复制分支名'),
                         action: () => vscode.postMessage({ type: 'copyText', text: br.name }),
                       },
                     ]);
@@ -1420,24 +1446,24 @@ export function CommitApp() {
                   if (br.isCurrent) {
                     openMenu(e, [
                       {
-                        label: '从此分支新建分支...',
+                        label: tr('从此分支新建分支...'),
                         action: () =>
                           vscode.postMessage({ type: 'branchCreate', fromRef: br.name }),
                       },
                       {
-                        label: '在 Git 日志中查看',
+                        label: tr('在 Git 日志中查看'),
                         action: () =>
                           vscode.postMessage({ type: 'openGitLog', branchFilter: br.name }),
                       },
                       'sep',
                       {
-                        label: '重命名分支...',
+                        label: tr('重命名分支...'),
                         action: () =>
                           vscode.postMessage({ type: 'branchRename', name: br.name }),
                       },
                       'sep',
                       {
-                        label: '复制分支名',
+                        label: tr('复制分支名'),
                         action: () => vscode.postMessage({ type: 'copyText', text: br.name }),
                       },
                     ]);
@@ -1446,41 +1472,41 @@ export function CommitApp() {
 
                   openMenu(e, [
                     {
-                      label: '切换到此分支',
+                      label: tr('切换到此分支'),
                       action: () =>
                         vscode.postMessage({ type: 'branchCheckout', name: br.name }),
                     },
                     {
-                      label: '合并到当前分支',
+                      label: tr('合并到当前分支'),
                       action: () => vscode.postMessage({ type: 'branchMerge', name: br.name }),
                     },
                     {
-                      label: '变基到此分支 (Rebase)',
+                      label: tr('变基到此分支 (Rebase)'),
                       action: () => vscode.postMessage({ type: 'branchRebase', name: br.name }),
                     },
                     'sep',
                     {
-                      label: '从此分支新建分支...',
+                      label: tr('从此分支新建分支...'),
                       action: () =>
                         vscode.postMessage({ type: 'branchCreate', fromRef: br.name }),
                     },
                     {
-                      label: '在 Git 日志中查看',
+                      label: tr('在 Git 日志中查看'),
                       action: () =>
                         vscode.postMessage({ type: 'openGitLog', branchFilter: br.name }),
                     },
                     'sep',
                     {
-                      label: '重命名分支...',
+                      label: tr('重命名分支...'),
                       action: () => vscode.postMessage({ type: 'branchRename', name: br.name }),
                     },
                     {
-                      label: '删除分支',
+                      label: tr('删除分支'),
                       action: () => vscode.postMessage({ type: 'branchDelete', name: br.name }),
                     },
                     'sep',
                     {
-                      label: '复制分支名',
+                      label: tr('复制分支名'),
                       action: () => vscode.postMessage({ type: 'copyText', text: br.name }),
                     },
                   ]);
@@ -1501,10 +1527,10 @@ export function CommitApp() {
                           style={{ paddingLeft: `${12 + depth * 12}px` }}
                           title={`${br.name}${br.upstream ? ` → ${br.upstream}` : ''}${
                             br.isCurrent
-                              ? '\n当前分支 · 右键查看更多操作'
+                              ? tr('\n当前分支 · 右键查看更多操作')
                               : br.isRemote
-                                ? '\n双击检出为本地跟踪分支 · 右键查看更多操作'
-                                : '\n双击切换分支 · 右键查看更多操作'
+                                ? tr('\n双击检出为本地跟踪分支 · 右键查看更多操作')
+                                : tr('\n双击切换分支 · 右键查看更多操作')
                           }`}
                           onDblClick={() => {
                             if (!br.isCurrent && !state.busy) {
@@ -1529,7 +1555,7 @@ export function CommitApp() {
                           <span class={`wg-branch-row-name ${br.isCurrent ? 'current' : ''}`}>
                             {node.name}
                           </span>
-                          {br.isCurrent && <span class="wg-pill wg-pill-current">当前</span>}
+                          {br.isCurrent && <span class="wg-pill wg-pill-current">{tr('当前')}</span>}
                           <span class="wg-branch-counts">
                             {br.ahead > 0 && <span class="wg-ahead">↑{br.ahead}</span>}
                             {br.behind > 0 && <span class="wg-behind">↓{br.behind}</span>}
@@ -1542,7 +1568,7 @@ export function CommitApp() {
                               <>
                                 <button
                                   class="wg-icon-btn"
-                                  title="切换为本地跟踪分支"
+                                  title={tr('切换为本地跟踪分支')}
                                   disabled={state.busy}
                                   onClick={() =>
                                     vscode.postMessage({
@@ -1556,7 +1582,7 @@ export function CommitApp() {
                                 </button>
                                 <button
                                   class="wg-icon-btn"
-                                  title="合并到当前分支"
+                                  title={tr('合并到当前分支')}
                                   disabled={state.busy}
                                   onClick={() =>
                                     vscode.postMessage({ type: 'branchMerge', name: br.name })
@@ -1569,7 +1595,7 @@ export function CommitApp() {
                               <>
                                 <button
                                   class="wg-icon-btn"
-                                  title="在 Git 日志中查看"
+                                  title={tr('在 Git 日志中查看')}
                                   onClick={() =>
                                     vscode.postMessage({
                                       type: 'openGitLog',
@@ -1581,7 +1607,7 @@ export function CommitApp() {
                                 </button>
                                 <button
                                   class="wg-icon-btn"
-                                  title="从此分支新建分支"
+                                  title={tr('从此分支新建分支')}
                                   disabled={state.busy}
                                   onClick={() =>
                                     vscode.postMessage({
@@ -1597,7 +1623,7 @@ export function CommitApp() {
                               <>
                                 <button
                                   class="wg-icon-btn"
-                                  title="切换分支"
+                                  title={tr('切换分支')}
                                   disabled={state.busy}
                                   onClick={() =>
                                     vscode.postMessage({
@@ -1610,7 +1636,7 @@ export function CommitApp() {
                                 </button>
                                 <button
                                   class="wg-icon-btn"
-                                  title="合并到当前分支"
+                                  title={tr('合并到当前分支')}
                                   disabled={state.busy}
                                   onClick={() =>
                                     vscode.postMessage({ type: 'branchMerge', name: br.name })
@@ -1620,7 +1646,7 @@ export function CommitApp() {
                                 </button>
                                 <button
                                   class="wg-icon-btn"
-                                  title="删除分支"
+                                  title={tr('删除分支')}
                                   disabled={state.busy}
                                   onClick={() =>
                                     vscode.postMessage({ type: 'branchDelete', name: br.name })
@@ -1674,7 +1700,7 @@ export function CommitApp() {
                         <input
                           type="text"
                           class="wg-branch-search"
-                          placeholder="筛选本地或远程分支..."
+                          placeholder={tr('筛选本地或远程分支...')}
                           value={branchQuery}
                           onInput={(e) =>
                             setBranchQuery((e.currentTarget as HTMLInputElement).value)
@@ -1683,7 +1709,7 @@ export function CommitApp() {
                         {branchQuery && (
                           <button
                             class="wg-input-clear"
-                            title="清除"
+                            title={tr('清除')}
                             onClick={() => setBranchQuery('')}
                           >
                             <i class="codicon codicon-close" />
@@ -1701,18 +1727,19 @@ export function CommitApp() {
                           <i
                             class={`codicon ${showRemote ? 'codicon-chevron-down' : 'codicon-chevron-right'}`}
                           />
-                          <span>远程</span>
+                          <span>{tr('远程')}</span>
                           <span class="wg-count-badge">{filteredRemoteBranches.length}</span>
                         </div>
                         {showRemote && renderBranchNodes(remoteBranchTree, 'remote', 1)}
                       </>
                     )}
-                    {noMatch && <div class="wg-branch-empty">未找到匹配的分支</div>}
+                    {noMatch && <div class="wg-branch-empty">{tr('未找到匹配的分支')}</div>}
                   </>
                 );
               })()}
             </div>
-            )}
+            ),
+            })}
           </div>
 
           {state.sidebarVisibility.timeline && (
@@ -1747,31 +1774,43 @@ export function CommitApp() {
                     });
                   }}
                 />
-                <span>修改上次提交</span>
+                <span>{tr('修改上次提交')}</span>
               </label>
+              {state.commitTemplate && (
+                <button class="wg-icon-btn" title={tr('在光标处插入提交模板')} disabled={state.busy}
+                  onClick={() => {
+                    const input = draftInput.current!;
+                    input.setRangeText(state.commitTemplate, input.selectionStart, input.selectionStart, 'end');
+                    handleDraftChange(input.value);
+                    input.focus();
+                  }}>
+                  <i class="codicon codicon-insert" />
+                </button>
+              )}
               {state.wrapColumn > 0 && (
-                <button class="wg-icon-btn" title={`提交时正文按 ${state.wrapColumn} 列换行，点击预览到草稿`}
+                <button class="wg-icon-btn" title={tr('提交时正文按 {0} 列换行，点击预览到草稿', state.wrapColumn)}
                   onClick={() => handleDraftChange(wrapCommitMessage(draft, state.wrapColumn))}>
                   <i class="codicon codicon-word-wrap" />
                 </button>
               )}
               {activeList && (
-                <span class="wg-current-list" title={`当前提交范围：${activeList.name}`}>
+                <span class="wg-current-list" title={tr('当前提交范围：{0}', activeList.name)}>
                   {activeList.name}
                 </span>
               )}
               <button
                 class="wg-mode-toggle"
-                title="点击切换提交模式（勾选模式 / 暂存区模式）"
+                title={tr('点击切换提交模式（勾选模式 / 暂存区模式）')}
                 onClick={toggleCommitMode}
               >
-                {state.commitMode === 'changelist' ? '勾选模式' : '暂存区模式'}
+                {state.commitMode === 'changelist' ? tr('勾选模式') : tr('暂存区模式')}
               </button>
             </div>
 
             <textarea
+              ref={draftInput}
               class="wg-commit-input"
-              placeholder={activeList ? `${activeList.name} · 提交信息 (Ctrl+Enter)` : '提交信息 (Ctrl+Enter 提交)'}
+              placeholder={activeList ? tr('{0} · 提交信息 (Ctrl+Enter)', activeList.name) : tr('提交信息 (Ctrl+Enter 提交)')}
               value={draft}
               onInput={(e) => handleDraftChange((e.currentTarget as HTMLTextAreaElement).value)}
               onKeyDown={(e) => {
@@ -1787,23 +1826,23 @@ export function CommitApp() {
                 class="wg-btn-primary"
                 disabled={!canCommit}
                 title={blockedReason || (state.amend
-                  ? `修改上次提交${commitCount > 0 ? ` (${commitCount} 个文件)` : ''}`
-                  : `提交 ${commitCount} 个文件`)}
+                  ? tr('修改上次提交{0}', commitCount > 0 ? tr(' ({0} 个文件)', commitCount) : '')
+                  : tr('提交 {0} 个文件', commitCount))}
                 onClick={() => triggerCommit(false)}
               >
                 {state.amend
-                  ? `修改提交${commitCount > 0 ? ` (${commitCount})` : ''}`
+                  ? tr('修改提交{0}', commitCount > 0 ? ` (${commitCount})` : '')
                   : commitCount > 0
-                    ? `提交 (${commitCount})`
-                    : '提交'}
+                    ? tr('提交 ({0})', commitCount)
+                    : tr('提交')}
               </button>
               <button
                 class="wg-btn-secondary"
                 disabled={!canCommit}
-                title={blockedReason || '提交并推送到远程'}
+                title={blockedReason || tr('提交并推送到远程')}
                 onClick={() => triggerCommit(true)}
               >
-                提交并推送
+                {tr('提交并推送')}
               </button>
             </div>
 
@@ -1825,18 +1864,18 @@ export function CommitApp() {
                 <button
                   class="wg-undo-btn"
                   disabled={state.busy}
-                  title="软撤销上次提交 (git reset --soft HEAD~1)，改动保留在工作区"
+                  title={tr('软撤销上次提交 (git reset --soft HEAD~1)，改动保留在工作区')}
                   onClick={() => vscode.postMessage({ type: 'undoLastCommit' })}
                 >
-                  撤销
+                  {tr('撤销')}
                 </button>
                 <button
                   class="wg-icon-btn"
-                  title="更多"
+                  title={tr('更多')}
                   onClick={(e) =>
                     openMenu(e, [
                       {
-                        label: '查看此次提交差异',
+                        label: tr('查看此次提交差异'),
                         action: () =>
                           vscode.postMessage({
                             type: 'openCommitDiff',
@@ -1844,7 +1883,7 @@ export function CommitApp() {
                           }),
                       },
                       {
-                        label: `复制提交号 (${snapshot.lastCommit!.shortHash})`,
+                        label: tr('复制提交号 ({0})', snapshot.lastCommit!.shortHash),
                         action: () =>
                           vscode.postMessage({
                             type: 'copyText',

@@ -1,3 +1,4 @@
+import { tr } from '../../../src/shared/i18n';
 import { branchHistory, foldHistory } from '../../../src/shared/graph';
 import { RebaseEditor } from './RebaseEditor';
 import type { RebasePlan } from '../../../src/shared/rebase';
@@ -19,7 +20,8 @@ import { applyBranchColorTheme } from '../common/branchTheme';
 import { DropdownSelect, type DropdownOption } from '../common/DropdownSelect';
 import { BranchSidebar } from './BranchSidebar';
 import { CommitDetailPane, mergeRefBadges } from './CommitDetailPane';
-import { DagCell, ROW_HEIGHT } from './DagCell';
+import { DEFAULT_SETTINGS } from '../../../src/shared/settings';
+import { DagCell } from './DagCell';
 
 const vscode = getVsCodeApi<LogWebviewMessage>();
 
@@ -44,6 +46,8 @@ interface ContextMenuState {
 
 export function LogApp() {
   const [state, setState] = useState<GitLogPanelState | null>(null);
+  const rowHeight = state?.rowHeight ?? DEFAULT_SETTINGS['log.rowHeight'];
+  const columns = state?.columns ?? DEFAULT_SETTINGS['log.columns'];
   const [searchText, setSearchText] = useState('');
   const [pathText, setPathText] = useState('');
 
@@ -85,10 +89,16 @@ export function LogApp() {
 
   useLayoutEffect(() => {
     let repoId: string | null = null;
+    let defaultFold: boolean | undefined;
     const onMsg = (ev: MessageEvent<ExtToLogWebviewMessage>) => {
       const msg = ev.data;
       if (msg.type === 'state') {
         setState(msg.state);
+        if (repoId !== msg.state.activeRepoId || defaultFold !== msg.state.foldLinearHistory) {
+          defaultFold = msg.state.foldLinearHistory;
+          setFold(!!defaultFold);
+          setExpanded(new Set());
+        }
         if (repoId !== msg.state.activeRepoId) {
           repoId = msg.state.activeRepoId;
           cancelFilter();
@@ -96,8 +106,6 @@ export function LogApp() {
           setBatch([]);
           setTrace(null);
           setMenu(null);
-          setExpanded(new Set());
-          setFold(false);
           setCompareHash(null);
           setSelectedUncommitted(false);
           setCommitDetail(null);
@@ -190,11 +198,11 @@ export function LogApp() {
     if (!flashHash || !state || !viewportRef.current) return;
     const idx = commits.findIndex((c) => c.hash === flashHash);
     if (idx !== -1) {
-      const targetTop = Math.max(0, idx * ROW_HEIGHT - viewportHeight / 3);
+      const targetTop = Math.max(0, idx * rowHeight - viewportHeight / 3);
       viewportRef.current.scrollTop = targetTop;
       setScrollTop(targetTop);
     }
-  }, [flashHash, commits.length]);
+  }, [flashHash, commits.length, rowHeight]);
 
   // Measure virtual list viewport height
   useEffect(() => {
@@ -295,8 +303,8 @@ export function LogApp() {
           vscode.postMessage({ type: 'selectCommit', hash: nextCommit.hash });
 
           if (viewportRef.current) {
-            const top = nextIdx * ROW_HEIGHT;
-            const bottom = top + ROW_HEIGHT;
+            const top = nextIdx * rowHeight;
+            const bottom = top + rowHeight;
             if (top < viewportRef.current.scrollTop) {
               viewportRef.current.scrollTop = top;
             } else if (bottom > viewportRef.current.scrollTop + viewportHeight) {
@@ -321,18 +329,28 @@ export function LogApp() {
     [state?.commits, selectedHash],
   );
 
+  const previousHeight = useRef(rowHeight);
+  useLayoutEffect(() => {
+    const view = viewportRef.current;
+    if (view && previousHeight.current !== rowHeight) {
+      view.scrollTop = Math.round(scrollTop * rowHeight / previousHeight.current);
+      setScrollTop(view.scrollTop);
+    }
+    previousHeight.current = rowHeight;
+  }, [rowHeight]);
+
   // Virtual window calculation
-  const totalHeight = commits.length * ROW_HEIGHT + (state?.hasMore ? 36 : 0);
+  const totalHeight = commits.length * rowHeight + (state?.hasMore ? 36 : 0);
   const overscan = 12;
   // Folding or filtering can shrink the list before the browser sends a scroll event.
   const top = Math.min(scrollTop, Math.max(0, totalHeight - viewportHeight));
   useLayoutEffect(() => {
     if (scrollTop !== top) setScrollTop(top);
   }, [scrollTop, top]);
-  const startIndex = Math.max(0, Math.floor(top / ROW_HEIGHT) - overscan);
+  const startIndex = Math.max(0, Math.floor(top / rowHeight) - overscan);
   const endIndex = Math.min(
     commits.length,
-    Math.ceil((top + viewportHeight) / ROW_HEIGHT) + overscan,
+    Math.ceil((top + viewportHeight) / rowHeight) + overscan,
   );
   const visibleCommits = commits.slice(startIndex, endIndex);
 
@@ -415,10 +433,10 @@ export function LogApp() {
       label, action: () => vscode.postMessage({ type: 'batch', repoId, hashes: batch, action }),
     });
     const items: ContextMenuState['items'] = [
-      item('查看累计变更', 'diff'), item('导出所选补丁…', 'export'), 'sep',
-      item('复制全部提交号', 'hashes'), item('复制完整提交说明', 'messages'), 'sep',
-      item('批量 Cherry-pick…', 'cherry-pick'), item('批量 Revert…', 'revert'),
-      item('合并为一个提交…', 'squash'),
+      item(tr('查看累计变更'), 'diff'), item(tr('导出所选补丁…'), 'export'), 'sep',
+      item(tr('复制全部提交号'), 'hashes'), item(tr('复制完整提交说明'), 'messages'), 'sep',
+      item(tr('批量 Cherry-pick…'), 'cherry-pick'), item(tr('批量 Revert…'), 'revert'),
+      item(tr('合并为一个提交…'), 'squash'),
     ];
     setMenu({
       items, x: Math.max(4, Math.min(e.clientX, window.innerWidth - 200)),
@@ -438,64 +456,64 @@ export function LogApp() {
         action: () => vscode.postMessage({ type: 'checkout', ref: commit.hash }),
       },
       {
-        label: '从此提交新建分支...',
+        label: tr('从此提交新建分支...'),
         action: () => vscode.postMessage({ type: 'createBranch', hash: commit.hash }),
       },
       'sep',
       {
-        label: '从此提交开始交互式变基…',
+        label: tr('从此提交开始交互式变基…'),
         action: () => vscode.postMessage({ type: 'prepareRebase', repoId, hash: commit.hash }),
       },
       {
-        label: '修正此提交 (Fixup / Squash)…',
+        label: tr('修正此提交 (Fixup / Squash)…'),
         action: () => vscode.postMessage({ type: 'createFixup', repoId, hash: commit.hash }),
       },
       {
-        label: '修改提交说明 (Reword)…',
+        label: tr('修改提交说明 (Reword)…'),
         action: () => vscode.postMessage({ type: 'prepareRebase', repoId, hash: commit.hash, reword: true }),
       },
       'sep',
       {
-        label: 'Cherry-pick 此提交',
+        label: tr('Cherry-pick 此提交'),
         action: () => vscode.postMessage({ type: 'cherryPick', hash: commit.hash }),
       },
       {
-        label: 'Revert 此提交',
+        label: tr('Revert 此提交'),
         action: () => vscode.postMessage({ type: 'revert', hash: commit.hash }),
       },
       'sep',
       {
-        label: 'Reset 到此提交 (Soft)',
+        label: tr('Reset 到此提交 (Soft)'),
         action: () => vscode.postMessage({ type: 'reset', hash: commit.hash, mode: 'soft' }),
       },
       {
-        label: 'Reset 到此提交 (Mixed)',
+        label: tr('Reset 到此提交 (Mixed)'),
         action: () => vscode.postMessage({ type: 'reset', hash: commit.hash, mode: 'mixed' }),
       },
       {
-        label: 'Reset 到此提交 (Hard)',
+        label: tr('Reset 到此提交 (Hard)'),
         action: () => vscode.postMessage({ type: 'reset', hash: commit.hash, mode: 'hard' }),
       },
       'sep',
       {
-        label: '创建标签 (Tag)...',
+        label: tr('创建标签 (Tag)...'),
         action: () => vscode.postMessage({ type: 'createTag', hash: commit.hash }),
       },
       {
-        label: '导出此提交补丁…',
+        label: tr('导出此提交补丁…'),
         action: () => vscode.postMessage({ type: 'exportCommit', repoId, hash: commit.hash }),
       },
       {
-        label: '与当前工作区对比',
+        label: tr('与当前工作区对比'),
         action: () => vscode.postMessage({ type: 'openRangeDiff', fromHash: commit.hash }),
       },
       'sep',
       {
-        label: `复制提交号 (${commit.shortHash})`,
+        label: tr('复制提交号 ({0})', commit.shortHash),
         action: () => vscode.postMessage({ type: 'copyText', text: commit.hash }),
       },
       {
-        label: '复制提交说明',
+        label: tr('复制提交说明'),
         action: () => vscode.postMessage({ type: 'copyText', text: commit.subject }),
       },
     ];
@@ -515,22 +533,22 @@ export function LogApp() {
   );
 
   const branchOptions: DropdownOption[] = useMemo(() => {
-    const opts: DropdownOption[] = [{ value: '', label: '全部' }];
+    const opts: DropdownOption[] = [{ value: '', label: tr('全部') }];
     if (!state) return opts;
     for (const b of state.refs.localBranches) {
       opts.push({
         value: b.name,
         label: b.name,
-        group: '本地分支',
+        group: tr('本地分支'),
         icon: 'codicon-git-branch',
-        description: b.isCurrent ? '当前' : undefined,
+        description: b.isCurrent ? tr('当前') : undefined,
       });
     }
     for (const b of state.refs.remoteBranches) {
       opts.push({
         value: b.name,
         label: b.name,
-        group: '远程分支',
+        group: tr('远程分支'),
         icon: 'codicon-cloud',
       });
     }
@@ -538,7 +556,7 @@ export function LogApp() {
   }, [state?.refs.localBranches, state?.refs.remoteBranches]);
 
   const authorOptions: DropdownOption[] = useMemo(() => {
-    const opts: DropdownOption[] = [{ value: '', label: '全部' }];
+    const opts: DropdownOption[] = [{ value: '', label: tr('全部') }];
     if (!state) return opts;
     for (const a of state.refs.authors) {
       opts.push({ value: a, label: a, icon: 'codicon-account' });
@@ -548,11 +566,11 @@ export function LogApp() {
 
   const dateOptions: DropdownOption[] = useMemo(
     () => [
-      { value: 'all', label: '全部' },
-      { value: 'today', label: '今天' },
-      { value: '7d', label: '7 天内' },
-      { value: '30d', label: '30 天内' },
-      { value: '1y', label: '一年内' },
+      { value: 'all', label: tr('全部') },
+      { value: 'today', label: tr('今天') },
+      { value: '7d', label: tr('7 天内') },
+      { value: '30d', label: tr('30 天内') },
+      { value: '1y', label: tr('一年内') },
     ],
     [],
   );
@@ -573,7 +591,7 @@ export function LogApp() {
   };
 
   if (!state) {
-    return <div class="wg-empty">正在加载 Git 日志...</div>;
+    return <div class="wg-empty">{tr('正在加载 Git 日志...')}</div>;
   }
 
   const onViewportScroll = () => {
@@ -588,8 +606,8 @@ export function LogApp() {
 
   const countLabel =
     state.totalCount !== null
-      ? `${state.totalCount} 个提交`
-      : `${commits.length}${state.hasMore ? '+' : ''} 个提交`;
+      ? tr('{0} 个提交', state.totalCount)
+      : tr('{0}{1} 个提交', state.commits.length, state.hasMore ? '+' : '');
 
   const detailMode = selectedUncommitted
     ? 'uncommitted'
@@ -609,8 +627,8 @@ export function LogApp() {
             options={repoOptions}
             triggerIcon="codicon-repo"
             searchable={state.repos.length > 6}
-            searchPlaceholder="筛选仓库..."
-            title="切换 Git 仓库"
+            searchPlaceholder={tr('筛选仓库...')}
+            title={tr('切换 Git 仓库')}
             minMenuWidth={180}
             onChange={(repoId) => {
               cancelFilter();
@@ -623,7 +641,7 @@ export function LogApp() {
           <i class="codicon codicon-search" />
           <input
             type="text"
-            placeholder="按说明或提交号筛选"
+            placeholder={tr('按说明或提交号筛选')}
             value={searchText}
             onInput={(e) => {
               setSearchText(e.currentTarget.value);
@@ -633,7 +651,7 @@ export function LogApp() {
           {searchText && (
             <button
               class="wg-input-clear"
-              title="清除搜索"
+              title={tr('清除搜索')}
               onClick={() => {
                 setSearchText('');
                 updateFilter({ search: '' });
@@ -646,43 +664,43 @@ export function LogApp() {
 
         <div class="wg-filter-chips">
           <DropdownSelect
-            prefix="分支"
+            prefix={tr('分支')}
             value={state.filter.branch}
             options={branchOptions}
             active={Boolean(state.filter.branch)}
-            searchPlaceholder="搜索本地或远程分支..."
-            title="按分支筛选"
+            searchPlaceholder={tr('搜索本地或远程分支...')}
+            title={tr('按分支筛选')}
             minMenuWidth={240}
             onChange={(branch) => updateFilter({ branch })}
           />
 
           <DropdownSelect
-            prefix="作者"
+            prefix={tr('作者')}
             value={state.filter.author}
             options={authorOptions}
             active={Boolean(state.filter.author)}
-            searchPlaceholder="搜索作者..."
-            title="按作者筛选"
+            searchPlaceholder={tr('搜索作者...')}
+            title={tr('按作者筛选')}
             minMenuWidth={200}
             onChange={(author) => updateFilter({ author })}
           />
 
           <DropdownSelect
-            prefix="日期"
+            prefix={tr('日期')}
             value={state.filter.date}
             options={dateOptions}
             active={state.filter.date !== 'all'}
             searchable={false}
-            title="按日期范围筛选"
+            title={tr('按日期范围筛选')}
             minMenuWidth={140}
             onChange={(date) => updateFilter({ date: date as DateFilterPreset })}
           />
 
-          <div class={`wg-path-chip ${pathText ? 'active' : ''}`} title="按文件或目录路径筛选">
+          <div class={`wg-path-chip ${pathText ? 'active' : ''}`} title={tr('按文件或目录路径筛选')}>
             <i class="codicon codicon-file-directory" />
             <input
               type="text"
-              placeholder="路径"
+              placeholder={tr('路径')}
               value={pathText}
               onInput={(e) => {
                 setPathText(e.currentTarget.value);
@@ -692,7 +710,7 @@ export function LogApp() {
             {pathText && (
               <button
                 class="wg-input-clear"
-                title="清除路径"
+                title={tr('清除路径')}
                 onClick={() => {
                   setPathText('');
                   updateFilter({ path: '' });
@@ -706,40 +724,40 @@ export function LogApp() {
           {hasActiveFilter && (
             <button
               class="wg-clear-filters-btn"
-              title="重置所有筛选条件"
+              title={tr('重置所有筛选条件')}
               onClick={clearAllFilters}
             >
               <i class="codicon codicon-clear-all" />
-              <span>重置</span>
+              <span>{tr('重置')}</span>
             </button>
           )}
         </div>
 
-        <div class="wg-log-views" role="group" aria-label="日志视图">
-          <button aria-pressed={pane === 'branches'} onClick={() => setPane('branches')}>分支</button>
-          <button aria-pressed={pane === 'commits'} onClick={() => setPane('commits')}>提交</button>
-          <button aria-pressed={pane === 'detail'} onClick={() => setPane('detail')}>详情</button>
+        <div class="wg-log-views" role="group" aria-label={tr('日志视图')}>
+          <button aria-pressed={pane === 'branches'} onClick={() => setPane('branches')}>{tr('分支')}</button>
+          <button aria-pressed={pane === 'commits'} onClick={() => setPane('commits')}>{tr('提交')}</button>
+          <button aria-pressed={pane === 'detail'} onClick={() => setPane('detail')}>{tr('详情')}</button>
         </div>
         <div class="wg-log-toolbar-right">
           <span class="wg-commit-count">{countLabel}</span>
           <button
             class="wg-icon-btn"
-            title="提交图选项"
+            title={tr('提交图选项')}
             aria-pressed={fold || !!state.filter.excludedRefs?.length}
             onClick={(e) => {
               e.stopPropagation();
               setMenu({
                 x: Math.max(4, e.clientX - 180), y: e.clientY + 8,
                 items: [
-                  { label: fold ? '展开全部提交' : '折叠连续的直线历史', action: () => {
+                  { label: fold ? tr('展开全部提交') : tr('折叠连续的直线历史'), action: () => {
                     setFold(!fold);
                     setBatch([]);
                     setCompareHash(null);
                     setExpanded(new Set());
                   } },
-                  { label: '排除分支…', action: () => vscode.postMessage({ type: 'pickExcludedBranches' }) },
+                  { label: tr('排除分支…'), action: () => vscode.postMessage({ type: 'pickExcludedBranches' }) },
                   'sep',
-                  { label: '从历史恢复点创建分支…', action: () => {
+                  { label: tr('从历史恢复点创建分支…'), action: () => {
                     if (state.activeRepoId) vscode.postMessage({ type: 'recoverHistory', repoId: state.activeRepoId });
                   } },
                 ],
@@ -748,7 +766,7 @@ export function LogApp() {
           ><i class="codicon codicon-git-branch" /></button>
           <button
             class="wg-icon-btn"
-            title="刷新日志"
+            title={tr('刷新日志')}
             disabled={state.loading}
             onClick={() => vscode.postMessage({ type: 'refresh' })}
           >
@@ -773,16 +791,16 @@ export function LogApp() {
               e.stopPropagation();
               const items: ContextMenuState['items'] = [
                 {
-                  label: `应用贮藏 (${ref})`,
+                  label: tr('应用贮藏 ({0})', ref),
                   action: () => vscode.postMessage({ type: 'stashApply', ref }),
                 },
                 {
-                  label: `弹出贮藏 (${ref})`,
+                  label: tr('弹出贮藏 ({0})', ref),
                   action: () => vscode.postMessage({ type: 'stashPop', ref }),
                 },
                 'sep',
                 {
-                  label: `删除贮藏 (${ref})`,
+                  label: tr('删除贮藏 ({0})', ref),
                   action: () => vscode.postMessage({ type: 'stashDrop', ref }),
                 },
               ];
@@ -804,21 +822,21 @@ export function LogApp() {
         <div class="wg-log-center">
           {(trace || (!!state.filter.excludedRefs?.length && !state.filter.branch)) && (
             <div class="wg-graph-filters">
-              {trace && <button title="清除高亮" onClick={() => setTrace(null)}>
-                高亮 {trace.name} ×
+              {trace && <button title={tr('清除高亮')} onClick={() => setTrace(null)}>
+                {tr('高亮 {0} ×', trace.name)}
               </button>}
               {!!state.filter.excludedRefs?.length && !state.filter.branch &&
                 <button title={state.filter.excludedRefs.join('\n')} onClick={() => updateFilter({ excludedRefs: [] })}>
-                  已排除 {state.filter.excludedRefs.length} 个分支 ×
+                  {tr('已排除 {0} 个分支 ×', state.filter.excludedRefs.length)}
                 </button>}
             </div>
           )}
           {batch.length > 1 && (
             <div class="wg-graph-filters wg-batch-toolbar">
               <button disabled={rebaseBusy} onClick={openBatchMenu}>
-                已选 {batch.length} 条 · 批量操作 <i class="codicon codicon-chevron-down" />
+                {tr('已选 {0} 条 · 批量操作 ', batch.length)}<i class="codicon codicon-chevron-down" />
               </button>
-              <button title="取消多选 (Esc)" onClick={() => { setBatch([]); setCompareHash(null); }}>
+              <button title={tr('取消多选 (Esc)')} onClick={() => { setBatch([]); setCompareHash(null); }}>
                 <i class="codicon codicon-close" />
               </button>
             </div>
@@ -834,8 +852,8 @@ export function LogApp() {
               onDblClick={() => vscode.postMessage({ type: 'openWorkingDiff' })}
             >
               <span class="wg-uncommitted-dot" />
-              <span style={{ fontWeight: 600 }}>未提交的更改</span>
-              <span class="wg-uncommitted-count">{state.uncommittedCount} 个文件</span>
+              <span style={{ fontWeight: 600 }}>{tr('未提交的更改')}</span>
+              <span class="wg-uncommitted-count">{tr('{0} 个文件', state.uncommittedCount)}</span>
             </div>
           )}
 
@@ -846,9 +864,9 @@ export function LogApp() {
             onScroll={onViewportScroll}
           >
             {commits.length === 0 && !state.loading ? (
-              <div class="wg-empty">没有符合当前筛选条件的提交</div>
+              <div class="wg-empty">{tr('没有符合当前筛选条件的提交')}</div>
             ) : (
-              <div class="wg-vlist-spacer" style={{ height: `${totalHeight}px` }}>
+              <div class="wg-vlist-spacer" style={{ height: `${totalHeight}px`, '--wg-row-h': `${rowHeight}px` }}>
                 {visibleCommits.map((commit, offset) => {
                   const rowIndex = startIndex + offset;
                   const isSelected = !selectedUncommitted && (selectedHash === commit.hash ||
@@ -860,15 +878,15 @@ export function LogApp() {
                   if (folded) return (
                     <button
                       class="wg-commit-row wg-folded"
-                      style={{ transform: `translateY(${rowIndex * ROW_HEIGHT}px)` }}
+                      style={{ transform: `translateY(${rowIndex * rowHeight}px)` }}
                       key={commit.hash}
                       onClick={() => setExpanded((prev) => new Set(prev).add(commit.hash))}
                     >
-                      <DagCell dag={commit.dag} widthLanes={visibleMaxLanes} isMerge={false} isSelected={false} />
-                      <i class="codicon codicon-unfold" /> 展开 {folded} 个提交
+                      <DagCell rowHeight={rowHeight} dag={commit.dag} widthLanes={visibleMaxLanes} isMerge={false} isSelected={false} />
+                      <i class="codicon codicon-unfold" />{tr(' 展开 {0} 个提交', folded)}
                     </button>
                   );
-                  const mergedRefs = mergeRefBadges(commit.refs);
+                  const mergedRefs = columns.includes('refs') ? mergeRefBadges(commit.refs) : [];
                   const shownRefs = mergedRefs.slice(0, 2);
                   const hiddenCount = mergedRefs.length - shownRefs.length;
 
@@ -878,8 +896,8 @@ export function LogApp() {
                       class={`wg-commit-row ${isSelected ? 'selected' : ''} ${
                         isCompareSecondary ? 'compare-secondary' : ''
                       } ${isFlashing ? 'highlighted' : ''} ${traced?.has(commit.hash) ? 'traced' : ''}`}
-                      style={{ transform: `translateY(${rowIndex * ROW_HEIGHT}px)` }}
-                      title={`${commit.shortHash} · ${commit.subject}\n${commit.author} · ${commit.relativeTime}\nShift 连选 · Ctrl / ⌘ 多选`}
+                      style={{ transform: `translateY(${rowIndex * rowHeight}px)` }}
+                      title={tr('{0} · {1}\n{2} · {3}\nShift 连选 · Ctrl / ⌘ 多选', commit.shortHash, commit.subject, commit.author, commit.relativeTime)}
                       onClick={(e) => selectCommitRow(commit, e)}
                       onDblClick={() =>
                         vscode.postMessage({ type: 'openCommitDiff', hash: commit.hash })
@@ -887,6 +905,7 @@ export function LogApp() {
                       onContextMenu={(e) => openCommitContextMenu(commit, e)}
                     >
                       <DagCell
+                        rowHeight={rowHeight}
                         dag={commit.dag}
                         widthLanes={visibleMaxLanes}
                         isHead={commit.refs.some((r) => r.isCurrent)}
@@ -914,7 +933,7 @@ export function LogApp() {
                                 class={`wg-badge wg-badge-${r.isCurrent ? 'current' : r.type}${
                                   isShort ? ' wg-badge-short' : ''
                                 }`}
-                                title={`${r.name}${r.syncedRemote ? ` (${r.syncedRemote})` : ''} · 单击高亮可达历史`}
+                                title={tr('{0}{1} · 单击高亮可达历史', r.name, r.syncedRemote ? ` (${r.syncedRemote})` : '')}
                                 onDblClick={(e) => e.stopPropagation()}
                                 onClick={(e) => {
                                   e.stopPropagation();
@@ -947,6 +966,8 @@ export function LogApp() {
                       )}
 
                       <div class="wg-commit-meta">
+                        {columns.includes('hash') && <code class="wg-commit-hash">{commit.shortHash}</code>}
+                        {columns.includes('author') && <>
                         <span
                           class="wg-avatar-sm"
                           style={{
@@ -956,7 +977,8 @@ export function LogApp() {
                           {avatarInitial(commit.author)}
                         </span>
                         <span class="wg-author-name">{commit.author}</span>
-                        <span class="wg-commit-time">{commit.relativeTime}</span>
+                        </>}
+                        {columns.includes('date') && <span class="wg-commit-time">{commit.relativeTime}</span>}
                       </div>
                     </div>
                   );
@@ -967,19 +989,19 @@ export function LogApp() {
                     class="wg-load-more-row"
                     style={{
                       position: 'absolute',
-                      top: `${commits.length * ROW_HEIGHT}px`,
+                      top: `${commits.length * rowHeight}px`,
                       left: 0,
                       right: 0,
                     }}
                   >
                     {state.loadingMore ? (
-                      <span>正在加载更多提交...</span>
+                      <span>{tr('正在加载更多提交...')}</span>
                     ) : (
                       <button
                         class="wg-link-btn"
                         onClick={() => vscode.postMessage({ type: 'loadMore' })}
                       >
-                        加载更多提交
+                        {tr('加载更多提交')}
                       </button>
                     )}
                   </div>

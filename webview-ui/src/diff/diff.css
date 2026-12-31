@@ -358,6 +358,18 @@
   padding: 0 2px !important;
 }
 
+.wg-code-nowrap {
+  overflow-x: auto;
+}
+
+.wg-code-nowrap .wg-code-table {
+  table-layout: auto;
+}
+
+.wg-code-nowrap .wg-code {
+  white-space: pre;
+}
+
 .wg-code {
   white-space: pre-wrap;
   overflow-wrap: anywhere;

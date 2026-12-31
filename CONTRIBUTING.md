@@ -38,6 +38,12 @@
 
 ## 3. 本地校验与 Hooks
 
+用 `pnpm install` 安装依赖，按 `F5` 启动扩展开发宿主，打开一个测试仓库。修改扩展端或 Webview 后，可用 `pnpm run build` 重新构建，或在两个终端分别运行 `pnpm run watch:ext` 和 `pnpm run watch:webview`。
+
+- 设置的默认值、类型和校验位于 `src/shared/settings.ts`。新增配置时同步更新 `package.json`、两份 `package.nls*.json`、设置面板和中英文设置表。
+- 扩展与 Webview 共用 `src/shared/i18n.ts` 和 `src/shared/messages.en.json`。保留命令链接和动态参数。用户输入、提交说明及路径作为参数传入。
+- 离线指南位于 `docs/` 与 `docs/en/`。在两个目录同步维护章节，使用指南目录内的相对链接。`pnpm test` 会检查文档链接、配置默认值、导入示例和命令覆盖。
+
 首次克隆或执行 `pnpm install` 时会自动启用 `.githooks/`（也可手动运行 `git config core.hooksPath .githooks`）：
 
 - `pre-commit`：暂存区包含 `.ts` / `.tsx` 文件时自动执行 `pnpm run typecheck`。

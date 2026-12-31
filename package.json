@@ -64,7 +64,43 @@
         }
       ]
     },
+    "walkthroughs": [
+      {
+        "id": "gitslate.start",
+        "title": "%start.title%",
+        "description": "%start.description%",
+        "steps": [
+          {
+            "id": "gitslate.start.changes",
+            "title": "%start.changes%",
+            "description": "%start.changes.detail%",
+            "completionEvents": ["onView:gitslate.commitView"],
+            "media": { "image": "%start.changes.image%", "altText": "%start.changes.alt%" }
+          },
+          {
+            "id": "gitslate.start.log",
+            "title": "%start.log%",
+            "description": "%start.log.detail%",
+            "completionEvents": ["onCommand:gitslate.openGitLog"],
+            "media": { "image": "%start.log.image%", "altText": "%start.log.alt%" }
+          },
+          {
+            "id": "gitslate.start.settings",
+            "title": "%start.settings%",
+            "description": "%start.settings.detail%",
+            "completionEvents": ["onCommand:gitslate.openSettings"],
+            "media": { "image": "%start.settings.image%", "altText": "%start.settings.alt%" }
+          }
+        ]
+      }
+    ],
     "commands": [
+      {
+        "command": "gitslate.openGuide",
+        "title": "%cmd.openGuide%",
+        "category": "GitSlate",
+        "icon": "$(book)"
+      },
       {
         "command": "gitslate.refresh",
         "title": "%cmd.refresh%",
@@ -388,6 +424,146 @@
     "configuration": {
       "title": "GitSlate",
       "properties": {
+        "gitslate.commit.template": {
+          "type": "string",
+          "default": "",
+          "description": "%cfg.commit.template%"
+        },
+        "gitslate.commit.defaultList": {
+          "type": "string",
+          "default": "",
+          "description": "%cfg.commit.defaultList%"
+        },
+        "gitslate.sidebar.hunkPreviewLines": {
+          "type": "integer",
+          "default": 12,
+          "description": "%cfg.sidebar.hunkPreviewLines%",
+          "minimum": 1,
+          "maximum": 60
+        },
+        "gitslate.sidebar.showShelves": {
+          "type": "boolean",
+          "default": true,
+          "description": "%cfg.sidebar.showShelves%"
+        },
+        "gitslate.sidebar.showSubmodules": {
+          "type": "boolean",
+          "default": true,
+          "description": "%cfg.sidebar.showSubmodules%"
+        },
+        "gitslate.sidebar.sectionOrder": {
+          "type": "array",
+          "default": ["worktrees", "submodules", "shelves", "stashes", "branches"],
+          "description": "%cfg.sidebar.sectionOrder%",
+          "items": {"type":"string", "enum":["worktrees", "submodules", "shelves", "stashes", "branches"]},
+          "uniqueItems": true,
+          "maxItems": 5,
+          "minItems": 5
+        },
+        "gitslate.sidebar.collapsedSections": {
+          "type": "array",
+          "default": ["submodules", "shelves", "branches"],
+          "description": "%cfg.sidebar.collapsedSections%",
+          "items": {"type":"string", "enum":["worktrees", "submodules", "shelves", "stashes", "branches"]},
+          "uniqueItems": true
+        },
+        "gitslate.graph.pinnedBranches": {
+          "type": "array",
+          "default": ["main", "master", "develop"],
+          "description": "%cfg.graph.pinnedBranches%",
+          "items": {"type":"string"},
+          "uniqueItems": true,
+          "maxItems": 6
+        },
+        "gitslate.log.foldLinearHistory": {
+          "type": "boolean",
+          "default": false,
+          "description": "%cfg.log.foldLinearHistory%"
+        },
+        "gitslate.log.excludedBranches": {
+          "type": "array",
+          "default": [],
+          "description": "%cfg.log.excludedBranches%",
+          "items": {"type":"string"},
+          "uniqueItems": true
+        },
+        "gitslate.log.rowHeight": {
+          "type": "integer",
+          "default": 24,
+          "description": "%cfg.log.rowHeight%",
+          "minimum": 20,
+          "maximum": 40
+        },
+        "gitslate.log.columns": {
+          "type": "array",
+          "default": ["refs", "author", "date"],
+          "description": "%cfg.log.columns%",
+          "items": {"type":"string", "enum":["hash", "refs", "author", "date"]},
+          "uniqueItems": true
+        },
+        "gitslate.diff.contextLines": {
+          "type": "integer",
+          "default": 3,
+          "description": "%cfg.diff.contextLines%",
+          "minimum": 1,
+          "maximum": 30
+        },
+        "gitslate.diff.wordHighlight": {
+          "type": "boolean",
+          "default": true,
+          "description": "%cfg.diff.wordHighlight%"
+        },
+        "gitslate.diff.wrapLines": {
+          "type": "boolean",
+          "default": true,
+          "description": "%cfg.diff.wrapLines%"
+        },
+        "gitslate.inlineBlame.hoverDelay": {
+          "type": "integer",
+          "default": 0,
+          "description": "%cfg.inlineBlame.hoverDelay%",
+          "minimum": 0,
+          "maximum": 2000
+        },
+        "gitslate.editor.heatmapMode": {
+          "type": "string",
+          "default": "age",
+          "description": "%cfg.editor.heatmapMode%",
+          "enum": ["age", "author", "commit"]
+        },
+        "gitslate.branches.protectedPatterns": {
+          "type": "array",
+          "default": [],
+          "description": "%cfg.branches.protectedPatterns%",
+          "items": {"type":"string"},
+          "uniqueItems": true
+        },
+        "gitslate.branches.cleanupSelection": {
+          "type": "string",
+          "default": "merged",
+          "description": "%cfg.branches.cleanupSelection%",
+          "enum": ["merged", "gone", "manual"]
+        },
+        "gitslate.submodules.openInNewWindow": {
+          "type": "boolean",
+          "default": true,
+          "description": "%cfg.submodules.openInNewWindow%"
+        },
+        "gitslate.appearance.compact": {
+          "type": "boolean",
+          "default": false,
+          "description": "%cfg.appearance.compact%"
+        },
+        "gitslate.appearance.animations": {
+          "type": "boolean",
+          "default": true,
+          "description": "%cfg.appearance.animations%"
+        },
+        "gitslate.performance.largeRepository": {
+          "type": "boolean",
+          "default": false,
+          "description": "%cfg.performance.largeRepository%"
+        },
         "gitslate.commit.wrapColumn": {
           "type": "integer",
           "minimum": 0,

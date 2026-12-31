@@ -1,3 +1,4 @@
+import { tr } from './i18n.js';
 export type BranchColorThemeId =
   | 'adaptive'
   | 'slate'
@@ -33,9 +34,9 @@ export interface BranchColorTheme {
 export const BRANCH_COLOR_THEMES: readonly BranchColorTheme[] = [
   {
     id: 'adaptive',
-    name: '原生自适应',
+    name: tr('原生自适应'),
     enName: 'Adaptive',
-    description: '跟随当前 VS Code 主题语义色，自动适配深浅色主题',
+    description: tr('跟随当前 VS Code 主题语义色，自动适配深浅色主题'),
     colors: null,
     previewColors: [
       '#3794ff',
@@ -50,9 +51,9 @@ export const BRANCH_COLOR_THEMES: readonly BranchColorTheme[] = [
   },
   {
     id: 'slate',
-    name: '冰川板岩',
+    name: tr('冰川板岩'),
     enName: 'Slate Glacier',
-    description: 'GitSlate 品牌色系：清冽钴蓝、极光薄荷与琥珀暖金',
+    description: tr('GitSlate 品牌色系：清冽钴蓝、极光薄荷与琥珀暖金'),
     colors: [
       '#4ea1ff',
       '#38d39f',
@@ -76,9 +77,9 @@ export const BRANCH_COLOR_THEMES: readonly BranchColorTheme[] = [
   },
   {
     id: 'tokyo',
-    name: '东京霓虹',
+    name: tr('东京霓虹'),
     enName: 'Tokyo Night',
-    description: '电光蓝、霓虹青与暮夜紫的现代高质感暗夜色板',
+    description: tr('电光蓝、霓虹青与暮夜紫的现代高质感暗夜色板'),
     colors: [
       '#7aa2f7',
       '#73daca',
@@ -102,9 +103,9 @@ export const BRANCH_COLOR_THEMES: readonly BranchColorTheme[] = [
   },
   {
     id: 'catppuccin',
-    name: '猫布奇诺',
+    name: tr('猫布奇诺'),
     enName: 'Catppuccin Mocha',
-    description: '温润柔和的马卡龙护眼色阶，长时间阅图轻松不刺眼',
+    description: tr('温润柔和的马卡龙护眼色阶，长时间阅图轻松不刺眼'),
     colors: [
       '#89b4fa',
       '#a6e3a1',
@@ -128,9 +129,9 @@ export const BRANCH_COLOR_THEMES: readonly BranchColorTheme[] = [
   },
   {
     id: 'nord',
-    name: '北欧极光',
+    name: tr('北欧极光'),
     enName: 'Nord Frost',
-    description: '低饱和冷调极光蓝绿，冷静克制、层次清晰',
+    description: tr('低饱和冷调极光蓝绿，冷静克制、层次清晰'),
     colors: [
       '#88c0d0',
       '#a3be8c',
@@ -154,9 +155,9 @@ export const BRANCH_COLOR_THEMES: readonly BranchColorTheme[] = [
   },
   {
     id: 'gruvbox',
-    name: '复古暖调',
+    name: tr('复古暖调'),
     enName: 'Gruvbox Warm',
-    description: '经典高对比复古暖色：松石青、橄榄绿、芥末黄与砖红',
+    description: tr('经典高对比复古暖色：松石青、橄榄绿、芥末黄与砖红'),
     colors: [
       '#83a598',
       '#b8bb26',
@@ -180,9 +181,9 @@ export const BRANCH_COLOR_THEMES: readonly BranchColorTheme[] = [
   },
   {
     id: 'cyberpunk',
-    name: '赛博脉冲',
+    name: tr('赛博脉冲'),
     enName: 'Cyber Pulse',
-    description: '高饱和霓虹撞色，复杂多分支一眼锁定各条泳道',
+    description: tr('高饱和霓虹撞色，复杂多分支一眼锁定各条泳道'),
     colors: [
       '#00e5ff',
       '#00f5a0',
@@ -206,9 +207,9 @@ export const BRANCH_COLOR_THEMES: readonly BranchColorTheme[] = [
   },
   {
     id: 'sakura',
-    name: '樱落暮云',
+    name: tr('樱落暮云'),
     enName: 'Sakura Dusk',
-    description: '樱花粉、翡翠青与暮云紫，优雅轻盈又具高辨识度',
+    description: tr('樱花粉、翡翠青与暮云紫，优雅轻盈又具高辨识度'),
     colors: [
       '#f472b6',
       '#34d399',

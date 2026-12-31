@@ -965,6 +965,13 @@
   overflow: hidden;
 }
 
+@container (max-width: 350px) {
+  .wg-detail-footer {
+    padding: 0 4px;
+    gap: 3px;
+  }
+}
+
 @container (max-width: 310px) {
   .wg-detail-footer,
   .wg-detail-file-row .wg-diffstat-bars {

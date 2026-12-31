@@ -6,6 +6,8 @@ import { CombinedDiffManager } from '../../src/views/combinedDiffManager.js';
 import { getCommitCombinedDiff, getWorkingCombinedDiff, parseUnifiedDiff } from '../../src/git/diff.js';
 
 let receive: (msg: DiffWebviewMessage) => void;
+let configuration: (e: { affectsConfiguration: (key: string) => boolean }) => void;
+const config = new Map<string, unknown>();
 let snapshot: (event: { repoRoot: string }) => void;
 const messages: ExtToDiffWebviewMessage[] = [];
 
@@ -13,8 +15,8 @@ vi.mock('vscode', () => ({
   Uri: { joinPath: vi.fn() },
   ViewColumn: { Active: 1 },
   workspace: {
-    onDidChangeConfiguration: vi.fn(),
-    getConfiguration: () => ({ get: (_: string, fallback: unknown) => fallback }),
+    onDidChangeConfiguration: (listener: typeof configuration) => { configuration = listener; },
+    getConfiguration: () => ({ get: (key: string) => config.get(key) }),
   },
   window: {
     onDidChangeActiveColorTheme: vi.fn(),
@@ -51,6 +53,7 @@ const payload = {
 describe('combined diff webview', () => {
   let manager: CombinedDiffManager;
   beforeEach(() => {
+    config.clear();
     messages.length = 0;
     vi.mocked(getWorkingCombinedDiff).mockReset().mockResolvedValue(payload);
     manager = new CombinedDiffManager({} as Uri, {
@@ -74,6 +77,20 @@ describe('combined diff webview', () => {
     expect(messages.filter((msg) => msg.type === 'payload')).toMatchObject([
       { payload: { focusPath: 'small' } },
     ]);
+  });
+
+  it('updates display preferences without re-reading the diff and refreshes it for context changes', async () => {
+    await manager.openWorkingDiff('/repo');
+    receive({ type: 'ready' });
+    expect(messages).toContainEqual({ type: 'diffDisplay', wrapLines: true, wordHighlight: true });
+    config.set('diff.wordHighlight', false);
+    configuration({ affectsConfiguration: key => key === 'gitslate.diff.wordHighlight' });
+    expect(messages.at(-1)).toMatchObject({ type: 'diffDisplay', wordHighlight: false });
+    expect(getWorkingCombinedDiff).toHaveBeenCalledTimes(1);
+    config.set('diff.contextLines', 12);
+    configuration({ affectsConfiguration: key => key === 'gitslate.diff.contextLines' });
+    expect(getWorkingCombinedDiff).toHaveBeenLastCalledWith('/repo', expect.objectContaining({ contextLines: 12 }));
+    await new Promise(resolve => setImmediate(resolve));
   });
 
   it('replays a completed read, defers other hunks and ignores old revisions after staging', async () => {

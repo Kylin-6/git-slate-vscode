@@ -1,3 +1,4 @@
+import { tr } from '../shared/i18n.js';
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import type { CombinedDiffPayload, DiffFile, DiffHunk, DiffLine, DisplayStatus } from '../shared/protocol.js';
@@ -305,6 +306,7 @@ export async function getWorkingCombinedDiff(
     defaultScope?: 'single' | 'all';
     ignoreWhitespace?: boolean;
     maxFileSizeKB?: number;
+    contextLines?: number;
     signal?: AbortSignal;
   } = {},
 ): Promise<CombinedDiffPayload> {
@@ -314,7 +316,7 @@ export async function getWorkingCombinedDiff(
   const files: DiffFile[] = [];
 
   if (stagedOnly) {
-    const res = await runGit(['diff', '--cached', '--no-color', '-U3', ...wsArgs], {
+    const res = await runGit(['diff', '--cached', '--no-color', `-U${options.contextLines ?? 3}`, ...wsArgs], {
       cwd: repoRoot,
       signal: options.signal,
       allowNonZeroExit: true,
@@ -327,12 +329,12 @@ export async function getWorkingCombinedDiff(
         signal: options.signal,
         allowNonZeroExit: true,
       }),
-      runGit(['diff', '--no-color', '-U3', ...wsArgs], {
+      runGit(['diff', '--no-color', `-U${options.contextLines ?? 3}`, ...wsArgs], {
         cwd: repoRoot,
         signal: options.signal,
         allowNonZeroExit: true,
       }),
-      runGit(['diff', '--cached', '--no-color', '-U3', ...wsArgs], {
+      runGit(['diff', '--cached', '--no-color', `-U${options.contextLines ?? 3}`, ...wsArgs], {
         cwd: repoRoot,
         signal: options.signal,
         allowNonZeroExit: true,
@@ -378,8 +380,8 @@ export async function getWorkingCombinedDiff(
 
   return {
     repoRoot,
-    title: stagedOnly ? '合并差异 (已暂存)' : '合并差异 (工作区全部更改)',
-    subtitle: `${files.length} 个文件`,
+    title: stagedOnly ? tr('合并差异 (已暂存)') : tr('合并差异 (工作区全部更改)'),
+    subtitle: tr('{0} 个文件', files.length),
     mode: stagedOnly ? 'staged' : 'working',
     focusPath: options.focusPath,
     defaultLayout: options.defaultLayout ?? 'unified',
@@ -399,13 +401,14 @@ export async function getCommitCombinedDiff(
     defaultScope?: 'single' | 'all';
     ignoreWhitespace?: boolean;
     maxFileSizeKB?: number;
+    contextLines?: number;
     signal?: AbortSignal;
   } = {},
 ): Promise<CombinedDiffPayload> {
   const maxFileSizeKB = options.maxFileSizeKB ?? 512;
   const wsArgs = options.ignoreWhitespace ? ['-w'] : [];
   const result = await runGit(
-    ['show', '--format=%h%x00%s%x00%an%x00', '--patch', '--no-color', '-U3', ...wsArgs, commitHash],
+    ['show', '--format=%h%x00%s%x00%an%x00', '--patch', '--no-color', `-U${options.contextLines ?? 3}`, ...wsArgs, commitHash],
     { cwd: repoRoot, signal: options.signal },
   );
   const [shortHash = commitHash.slice(0, 7), subject = '', author = '', patch = ''] =
@@ -421,7 +424,7 @@ export async function getCommitCombinedDiff(
 
   return {
     repoRoot,
-    title: `提交差异 ${shortHash}`,
+    title: tr('提交差异 {0}', shortHash),
     subtitle: `${subject}${author ? ` · ${author}` : ''}`,
     mode: 'commit',
     commitHash,
@@ -445,14 +448,15 @@ export async function getRangeCombinedDiff(
     defaultScope?: 'single' | 'all';
     ignoreWhitespace?: boolean;
     maxFileSizeKB?: number;
+    contextLines?: number;
     signal?: AbortSignal;
   } = {},
 ): Promise<CombinedDiffPayload> {
   const maxFileSizeKB = options.maxFileSizeKB ?? 512;
   const wsArgs = options.ignoreWhitespace ? ['-w'] : [];
   const diffArgs = toHash
-    ? ['diff', '--no-color', '-U3', ...wsArgs, fromHash, toHash]
-    : ['diff', '--no-color', '-U3', ...wsArgs, fromHash];
+    ? ['diff', '--no-color', `-U${options.contextLines ?? 3}`, ...wsArgs, fromHash, toHash]
+    : ['diff', '--no-color', `-U${options.contextLines ?? 3}`, ...wsArgs, fromHash];
 
   const cwd = repoRoot;
   const { signal, workingPaths } = options;
@@ -464,7 +468,7 @@ export async function getRangeCombinedDiff(
       await runGit(['read-tree', fromHash], opts);
       const untracked = await runGit(['ls-files', '--others', '-z', '--', ...workingPaths], opts);
       const allowed = new Set(workingPaths);
-      const added = untracked.stdout.split(' ').filter((p) => allowed.has(p));
+      const added = untracked.stdout.split('\0').filter((p) => allowed.has(p));
       if (added.length) await runGit(['add', '-N', '-f', '--', ...added], opts);
       return runGit([...diffArgs, '--no-renames', '--', ...workingPaths], opts);
     })
@@ -479,12 +483,12 @@ export async function getRangeCombinedDiff(
   }
 
   const fromShort = fromHash.slice(0, 7);
-  const toShort = toHash ? toHash.slice(0, 7) : '工作区';
+  const toShort = toHash ? toHash.slice(0, 7) : tr('工作区');
 
   return {
     repoRoot,
-    title: `对比 ${fromShort} .. ${toShort}`,
-    subtitle: `${files.length} 个文件差异`,
+    title: tr('对比 {0} .. {1}', fromShort, toShort),
+    subtitle: tr('{0} 个文件差异', files.length),
     mode: 'range',
     commitHash: fromHash,
     compareToHash: toHash,

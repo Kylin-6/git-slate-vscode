@@ -1,3 +1,4 @@
+import { tr } from '../shared/i18n.js';
 import { stageSelection, withTemporaryIndex, type PartialFile } from './operations.js';
 import { readGitBytes, runGit } from './runner.js';
 
@@ -11,7 +12,7 @@ export async function emptyTree(cwd: string): Promise<string> {
 }
 
 export async function workingRange(cwd: string, paths: string[], partial: PartialFile[] = []): Promise<TreeRange> {
-  if (!paths.length && !partial.length) throw new Error('请先选择文件');
+  if (!paths.length && !partial.length) throw new Error(tr('请先选择文件'));
   const head = await runGit(['rev-parse', '--verify', 'HEAD'], { cwd, allowNonZeroExit: true });
   const from = head.exitCode ? await emptyTree(cwd) : head.stdout.trim();
   return withTemporaryIndex(async (env) => {
@@ -30,7 +31,7 @@ export async function treePatch(cwd: string, { from, to }: TreeRange, paths: str
 }
 
 export async function previewPatch(cwd: string, patch: Buffer, index = false): Promise<string> {
-  if (!patch.length) throw new Error('补丁中没有改动');
+  if (!patch.length) throw new Error(tr('补丁中没有改动'));
   await runGit(['apply', '--check', '--whitespace=nowarn', ...(index ? ['--index'] : []), '-'], { cwd, stdin: patch });
   const summary = await runGit(['apply', '--stat', '--summary', '-'], { cwd, stdin: patch });
   return summary.stdout.trim();
@@ -41,9 +42,9 @@ export async function applyPatch(cwd: string, patch: Buffer, index = false): Pro
 }
 
 export async function fileCommitPatch(cwd: string, hash: string, path: string): Promise<Buffer> {
-  if (!/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(hash)) throw new Error('无效提交号');
+  if (!/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(hash)) throw new Error(tr('无效提交号'));
   const parents = (await runGit(['rev-list', '--parents', '-1', hash], { cwd })).stdout.trim().split(' ').slice(1);
-  if (parents.length > 1) throw new Error('请从普通提交中拣选单文件');
+  if (parents.length > 1) throw new Error(tr('请从普通提交中拣选单文件'));
   const from = parents[0] ?? await emptyTree(cwd);
   const raw = await runGit(['diff', '-M', '--name-status', '-z', from, hash, '--'], { cwd });
   const tokens = raw.stdout.split('\0');
@@ -53,5 +54,5 @@ export async function fileCommitPatch(cwd: string, hash: string, path: string): 
     const name = tokens[i++];
     if (name === path) return treePatch(cwd, { from, to: hash }, old ? [old, name] : [name]);
   }
-  throw new Error('此提交没有修改该文件');
+  throw new Error(tr('此提交没有修改该文件'));
 }

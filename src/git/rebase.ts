@@ -1,3 +1,4 @@
+import { tr } from '../shared/i18n.js';
 import * as fs from 'node:fs/promises';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -15,17 +16,17 @@ export async function currentBranchState(root: string) {
     git(root, 'rev-parse', 'HEAD'),
     git(root, 'rev-parse', '--absolute-git-dir'),
   ]);
-  if (await detectRepoOperation(dir, 0)) throw new Error('请先完成或中止当前 Git 操作');
+  if (await detectRepoOperation(dir, 0)) throw new Error(tr('请先完成或中止当前 Git 操作'));
   return { head, branch };
 }
 
 async function targetState(root: string, target: string) {
-  if (!/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(target)) throw new Error('无效的提交号');
+  if (!/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(target)) throw new Error(tr('无效的提交号'));
   const state = await currentBranchState(root);
   const check = await runGit(['merge-base', '--is-ancestor', target, state.head], {
     cwd: root, allowNonZeroExit: true,
   });
-  if (check.exitCode !== 0) throw new Error('请选择当前分支历史中的提交');
+  if (check.exitCode !== 0) throw new Error(tr('请选择当前分支历史中的提交'));
   return state;
 }
 
@@ -33,7 +34,7 @@ export async function prepareFixup(root: string, target: string) {
   const state = await targetState(root, target);
   const tree = await git(root, 'write-tree');
   const summary = await git(root, 'diff', '--shortstat', state.head, tree);
-  if (!summary) throw new Error('请先在暂存区或差异视图中暂存要修正的改动');
+  if (!summary) throw new Error(tr('请先在暂存区或差异视图中暂存要修正的改动'));
   const subject = await git(root, 'show', '-s', '--format=%s', target);
   return { ...state, target, subject, tree, summary };
 }
@@ -43,7 +44,7 @@ export async function commitFixup(
 ): Promise<void> {
   const fresh = await prepareFixup(root, expected.target);
   if (fresh.tree !== expected.tree || fresh.head !== expected.head || fresh.branch !== expected.branch) {
-    throw new Error('分支或暂存内容已改变，请重新确认');
+    throw new Error(tr('分支或暂存内容已改变，请重新确认'));
   }
   await git(root, 'commit', `--${mode}=${expected.target}`, '--no-edit');
 }
@@ -59,10 +60,10 @@ export async function prepareRebase(root: string, target: string): Promise<Rebas
   const values = log.split('\0');
   const steps: RebaseStep[] = [];
   for (let i = 0; i + 2 < values.length; i += 3) {
-    if (values[i + 1].includes(' ')) throw new Error('所选范围包含合并提交，请选择合并后的线性历史');
+    if (values[i + 1].includes(' ')) throw new Error(tr('所选范围包含合并提交，请选择合并后的线性历史'));
     steps.push({ hash: values[i], message: values[i + 2].trimEnd(), action: 'pick' });
   }
-  if (steps[0]?.hash !== target || steps.at(-1)?.hash !== head) throw new Error('无法确认所选提交范围');
+  if (steps[0]?.hash !== target || steps.at(-1)?.hash !== head) throw new Error(tr('无法确认所选提交范围'));
   return { head, branch, base: parent, published: Boolean(remotes), steps };
 }
 
@@ -81,7 +82,7 @@ export async function applyRebase(
 ): Promise<string> {
   const hashes = new Set(plan.steps.map((step) => step.hash));
   if (steps.length !== hashes.size || steps.some((step) => !hashes.delete(step.hash))) {
-    throw new Error('变基列表与原始提交不一致');
+    throw new Error(tr('变基列表与原始提交不一致'));
   }
   const error = planError(steps);
   if (error) throw new Error(error);
@@ -97,7 +98,7 @@ export async function applyRebase(
     const blob = (await runGit(['hash-object', '-w', '--stdin'], {
       cwd: root, stdin: step.message.trim() + '\n',
     })).stdout.trim();
-    if (!/^[0-9a-f]{40,64}$/.test(blob)) throw new Error('无法保存提交说明');
+    if (!/^[0-9a-f]{40,64}$/.test(blob)) throw new Error(tr('无法保存提交说明'));
     todo.push(`pick ${step.hash}`,
       `exec git cat-file blob ${blob} | git commit --amend --only --allow-empty --cleanup=verbatim -F -`);
   }
@@ -108,10 +109,10 @@ export async function applyRebase(
     await fs.writeFile(file, todo.join('\n') + '\n');
     const state = await currentBranchState(root);
     if (state.head !== plan.head || state.branch !== plan.branch) {
-      throw new Error('分支或 HEAD 已变化，请重新生成变基计划');
+      throw new Error(tr('分支或 HEAD 已变化，请重新生成变基计划'));
     }
     if (!autoStash && await hasTrackedChanges(root)) {
-      throw new Error('请先提交或贮藏工作区和暂存区的改动');
+      throw new Error(tr('请先提交或贮藏工作区和暂存区的改动'));
     }
     const backup = await backupHead(root, plan.head);
     try {
@@ -127,7 +128,7 @@ export async function applyRebase(
         },
       });
     } catch (err) {
-      throw new Error(`变基未完成。恢复引用 ${backup}。如有冲突，请在侧栏继续或中止。\n${String(err)}`);
+      throw new Error(tr('变基未完成。恢复引用 {0}。如有冲突，请在侧栏继续或中止。\n{1}', backup, String(err)));
     }
     if (autoStash) await checkRebaseRestore(root);
     return backup;

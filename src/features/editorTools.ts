@@ -1,4 +1,7 @@
+import { tr } from '../shared/i18n.js';
+import { setTimeout as delay } from 'node:timers/promises';
 import * as vscode from 'vscode';
+import { readSetting } from '../configuration.js';
 import type { RepoStore } from '../state/store.js';
 import type { BlameCache, BlameLineInfo } from '../git/blame.js';
 import type { CommitViewProvider } from '../views/commitViewProvider.js';
@@ -13,11 +16,11 @@ import { shareCode, openReference, getAutoLinks } from './links.js';
 
 function resolveFile(store: RepoStore): EditorFile {
   const editor = vscode.window.activeTextEditor;
-  if (!editor || editor.document.uri.scheme !== 'file') throw new Error('请打开 Git 仓库内的文件');
+  if (!editor || editor.document.uri.scheme !== 'file') throw new Error(tr('请打开 Git 仓库内的文件'));
   const file = editor.document.uri.fsPath;
   const root = store.findRepoForPath(file)?.root;
   const rel = root && (relativePosixPathInside(root, file) ?? relativePosixPathInside(root, tryNativeRealpath(file) ?? file));
-  if (!root || !rel) throw new Error('当前文件不在 Git 仓库内');
+  if (!root || !rel) throw new Error(tr('当前文件不在 Git 仓库内'));
   return { editor, root, rel };
 }
 
@@ -39,7 +42,7 @@ function blameHover(
   md.appendMarkdown('**\n\n');
   if (!info.isUncommitted) {
     md.appendText(info.author);
-    md.appendMarkdown(` · ${formatRelativeChineseTime(info.authorTime)} · [\`${info.shortHash}\`](command:gitslate.copyCommitHash?${copy} "复制提交号")\n\n`);
+    md.appendMarkdown(tr(' · {0} · [`{1}`](command:gitslate.copyCommitHash?{2} "复制提交号")\n\n', formatRelativeChineseTime(info.authorTime), info.shortHash, copy));
   }
   if (diff) {
     md.appendCodeblock(diff.snippet.replace(/^([+-])/gm, '$1 '), 'diff');
@@ -52,12 +55,12 @@ function blameHover(
       }
     }
     const previous = diff.working ? 'previousRevision' : 'followLine?' + args;
-    md.appendMarkdown(`[上一版本](command:gitslate.${previous}) · `);
+    md.appendMarkdown(tr('[上一版本](command:gitslate.{0}) · ', previous));
   }
   const cmd = info.isUncommitted ? 'openCombinedDiff' : 'openCommitDiff';
-  md.appendMarkdown(`[完整差异](command:gitslate.${cmd}?${args}) · [文件透视](command:gitslate.inspectCurrentFile)`);
+  md.appendMarkdown(tr('[完整差异](command:gitslate.{0}?{1}) · [文件透视](command:gitslate.inspectCurrentFile)', cmd, args));
   if (!info.isUncommitted) {
-    md.appendMarkdown(` · [提交日志](command:gitslate.openGitLog?${args})`);
+    md.appendMarkdown(tr(' · [提交日志](command:gitslate.openGitLog?{0})', args));
     const refs = findReferences(info.summary, getAutoLinks()).map((m) => m.text);
     for (const ref of new Set(refs)) {
       const link = encodeURIComponent(JSON.stringify([repoRoot, ref]));
@@ -107,6 +110,10 @@ export function registerEditorTools(
         const ctrl = new AbortController();
         const cancel = token.onCancellationRequested(() => ctrl.abort());
         try {
+          const pause = readSetting('inlineBlame.hoverDelay', cfg);
+          if (pause) await delay(pause, undefined, { signal: ctrl.signal }).catch(() => undefined);
+          if (token.isCancellationRequested || doc.version !== version ||
+              editor !== vscode.window.activeTextEditor || editor.selection.active.line !== position.line) return;
           const diff = await readLineDiff(root, rel, line, ctrl.signal, doc.isDirty ? doc.getText() : undefined)
             .catch(() => undefined);
           if (token.isCancellationRequested || doc.version !== version ||
@@ -147,11 +154,14 @@ export function registerEditorTools(
   command('toggleFileBlame', () => annotations.toggle(file(), 'blame'));
   command('clearAnnotations', () => annotations.clear());
   command('heatmap', async () => {
-    const pick = await vscode.window.showQuickPick([
-      { label: '修改时间', description: '红色最新，依次为橙、黄、蓝、紫、灰', mode: 'age' },
-      { label: '作者分布', mode: 'author' },
-      { label: '提交分布', mode: 'commit' },
-    ], { placeHolder: '选择代码热力图 · Esc 退出标注' });
+    const preferred = readSetting('editor.heatmapMode');
+    const modes = [
+      { label: tr('修改时间'), description: tr('红色最新，依次为橙、黄、蓝、紫、灰'), mode: 'age' },
+      { label: tr('作者分布'), mode: 'author' },
+      { label: tr('提交分布'), mode: 'commit' },
+    ];
+    modes.sort((a, b) => Number(b.mode === preferred) - Number(a.mode === preferred));
+    const pick = await vscode.window.showQuickPick(modes, { placeHolder: tr('选择代码热力图 · Esc 退出标注') });
     if (pick) annotations.toggle(file(), pick.mode as AnnotationMode);
   });
   command('previousRevision', () => revisions.navigate('previous', file));

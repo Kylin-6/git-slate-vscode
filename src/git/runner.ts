@@ -1,3 +1,4 @@
+import { tr } from '../shared/i18n.js';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
@@ -56,8 +57,8 @@ export function probeGitVersion(customPath?: string): Promise<{ ok: boolean; tex
       { encoding: 'utf8', timeout: 5000, windowsHide: true },
       (error, stdout, stderr) => {
         if (error) {
-          const msg = (stderr || error.message || '无法执行 git').trim();
-          resolve({ ok: false, text: `检测失败（${executable}）：${msg}` });
+          const msg = (stderr || error.message || tr('无法执行 git')).trim();
+          resolve({ ok: false, text: tr('检测失败（{0}）：{1}', executable, msg) });
           return;
         }
         const versionLine = (stdout || '').trim().split(/\r?\n/)[0] || 'git available';

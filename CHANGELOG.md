@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Chinese and English interfaces, a three-step VS Code walkthrough and an offline user guide with examples and screenshots in both languages.
+- Common and modified settings filters, scoped JSON import and export, and previews for the log, diff and inline Blame.
+- Commit templates, a preferred changelist, adjustable sidebar sections and hunk previews, and controls for graph lanes, exclusions, folding, columns and row height.
+- Configurable diff context, word highlighting and wrapping, hover delay, heatmap defaults, extra branch protection rules, cleanup selection and submodule window preferences.
+- Compact spacing, reduced motion and an optional large-repository mode with smaller history pages and no separate commit count.
+
+### Changed
+- Git Log and Timeline reuse loaded commits when paging through history. If the page boundary changes, GitSlate reads the full range again to keep the graph continuous.
+- Workspace settings stay in their chosen scope when a workspace closes. Portable settings exclude the Git executable path.
+
 ## [0.10.1] - 2026-12-31
 
 This Marketplace release also includes the sidebar history and inline blame improvements listed under 0.8.0.

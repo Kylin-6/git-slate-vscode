@@ -1,3 +1,4 @@
+import { tr } from '../shared/i18n.js';
 import * as vscode from 'vscode';
 import * as path from 'node:path';
 import { getFileHistoryPage } from '../git/inspect.js';
@@ -19,19 +20,19 @@ export async function compareFile({ editor, root, rel }: EditorFile): Promise<vo
     runGit(['worktree', 'list', '--porcelain'], { cwd: root }),
   ]);
   const choices: Array<vscode.QuickPickItem & { ref?: string; tree?: string }> = [
-    { label: '输入提交号或版本…' },
+    { label: tr('输入提交号或版本…') },
   ];
   for (const ref of refs.stdout.trim().split('\n')) {
     if (!ref || ref.endsWith('/HEAD')) continue;
-    const description = ref.startsWith('refs/tags/') ? '标签' : ref.startsWith('refs/remotes/') ? '远程分支' : '本地分支';
+    const description = ref.startsWith('refs/tags/') ? tr('标签') : ref.startsWith('refs/remotes/') ? tr('远程分支') : tr('本地分支');
     choices.push({ label: ref.split('/').slice(2).join('/'), description, ref });
   }
   for (const wt of parseWorktreeListPorcelain(trees.stdout)) {
     if (!wt.bare && !pathsEqual(wt.path, root)) {
-      choices.push({ label: wt.branch ?? wt.head.slice(0, 7), description: '工作树 · ' + wt.path, tree: wt.path });
+      choices.push({ label: wt.branch ?? wt.head.slice(0, 7), description: tr('工作树 · ') + wt.path, tree: wt.path });
     }
   }
-  const picked = await vscode.window.showQuickPick(choices, { placeHolder: `比较 ${rel} 与…`, matchOnDescription: true });
+  const picked = await vscode.window.showQuickPick(choices, { placeHolder: tr('比较 {0} 与…', rel), matchOnDescription: true });
   if (!picked) return;
   let left: vscode.Uri;
   let label = picked.label;
@@ -39,14 +40,14 @@ export async function compareFile({ editor, root, rel }: EditorFile): Promise<vo
     left = vscode.Uri.file(path.join(picked.tree, rel));
     await vscode.workspace.fs.stat(left);
   } else {
-    const ref = picked.ref ?? (await vscode.window.showInputBox({ prompt: '提交号、分支或标签' }))?.trim();
+    const ref = picked.ref ?? (await vscode.window.showInputBox({ prompt: tr('提交号、分支或标签') }))?.trim();
     if (!ref) return;
     const hash = (await runGit(['rev-parse', '--verify', '--end-of-options', ref + '^{commit}'], { cwd: root })).stdout.trim();
     await runGit(['cat-file', '-e', `${hash}:${rel}`], { cwd: root });
     left = buildSnapshotUri(root, hash, rel);
     if (!picked.ref) label = ref;
   }
-  await vscode.commands.executeCommand('vscode.diff', left, editor.document.uri, `${path.basename(rel)} · ${label} ↔ 工作区`);
+  await vscode.commands.executeCommand('vscode.diff', left, editor.document.uri, tr('{0} · {1} ↔ 工作区', path.basename(rel), label));
 }
 
 interface Session {
@@ -111,7 +112,7 @@ export class RevisionNavigator implements vscode.Disposable {
           const choices = items.map((item, i) => ({
             label: item.shortHash + '  ' + item.subject, description: item.author + ' · ' + item.relativeTime, index: i,
           }));
-          if (session.more) choices.push({ label: '加载更多…', description: '', index: -1 });
+          if (session.more) choices.push({ label: tr('加载更多…'), description: '', index: -1 });
           const choice = await vscode.window.showQuickPick(choices, { placeHolder: rel, matchOnDescription: true });
           if (!choice) return;
           if (choice.index >= 0) {
@@ -125,10 +126,10 @@ export class RevisionNavigator implements vscode.Disposable {
       const item = items[index];
       const previous = items[index + 1];
       if (!item) {
-        void vscode.window.showInformationMessage('GitSlate: 没有更早的文件版本');
+        void vscode.window.showInformationMessage(tr('GitSlate: 没有更早的文件版本'));
         return;
       }
-      if (item.isBinary || previous?.isBinary) throw new Error('二进制文件不支持文本版本导航');
+      if (item.isBinary || previous?.isBinary) throw new Error(tr('二进制文件不支持文本版本导航'));
       const right = buildSnapshotUri(root, item.hash, item.pathAtCommit);
       const title = `${path.basename(rel)} · ${index + 1}/${items.length}${session.more ? '+' : ''} · ${item.shortHash}`;
       const selection = vscode.window.activeTextEditor?.selection;

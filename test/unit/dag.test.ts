@@ -32,6 +32,9 @@ describe('computeDagLayout', () => {
     ];
     const rows = computeDagLayout(commits);
     expect(rows.map((r) => r.lane)).toEqual([2, 1, 0, 0, 1, 0]);
+    const custom = computeDagLayout(commits, false, undefined, ['develop', 'fix/motor']);
+    expect(custom.map((r) => r.lane).slice(0, 3)).toEqual([1, 0, 2]);
+    expect(computeDagLayout(commits, false, undefined, [])[0].lane).toBe(0);
     expect(rows[0].passThrough).toHaveLength(0);
     expect(rows[5].incoming.length).toBeGreaterThan(1);
     expect(rows[5].passThrough).toHaveLength(0);

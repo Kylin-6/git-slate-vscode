@@ -1,3 +1,4 @@
+import { tr } from '../../../src/shared/i18n';
 import { References } from '../common/References';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import type {
@@ -201,7 +202,7 @@ export function CommitDetailPane({
         key={file.path}
         class="wg-detail-file-row"
         style={{ paddingLeft: `${indentPx}px` }}
-        title={`${file.origPath ? `${file.origPath} → ` : ''}${file.path}\n单击打开差异`}
+        title={tr('{0}{1}\n单击打开差异', file.origPath ? `${file.origPath} → ` : '', file.path)}
         onClick={() => openFileDiff(file.path)}
       >
         <FileIcon path={file.path} />
@@ -210,7 +211,7 @@ export function CommitDetailPane({
           {!compact && dir && <span class="wg-file-dir">{dir}</span>}
         </div>
         {mode === 'commit' && commitDetail && commitDetail.parents.length < 2 && (
-          <button class="wg-icon-btn wg-pick-file" title="拣选此文件的改动并暂存…"
+          <button class="wg-icon-btn wg-pick-file" title={tr('拣选此文件的改动并暂存…')}
             onClick={(e) => { e.stopPropagation(); onPickFile(commitDetail.hash, file.path); }}>
             <i class="codicon codicon-git-pull-request-go-to-changes" />
           </button>
@@ -248,15 +249,16 @@ export function CommitDetailPane({
 
   const footer = (
     <div class="wg-detail-footer">
-      <kbd>Tab</kbd> 文件列表 <span class="wg-footer-dot">·</span> <kbd>双击</kbd> 打开差异{' '}
-      <span class="wg-footer-dot">·</span> <kbd>Ctrl</kbd> 单击 多选
+      <kbd>Tab</kbd>{tr('文件列表')}<span class="wg-footer-dot">·</span>
+      <kbd>{tr('双击')}</kbd>{tr('差异')}
+      <span class="wg-footer-dot">·</span> <kbd>Ctrl</kbd>{tr('单击多选')}
     </div>
   );
 
   if (mode === 'empty') {
     return (
       <div class="wg-log-right">
-        <div class="wg-empty">选择一个提交查看详情与改动文件</div>
+        <div class="wg-empty">{tr('选择一个提交查看详情与改动文件')}</div>
         {footer}
       </div>
     );
@@ -268,23 +270,23 @@ export function CommitDetailPane({
     return (
       <div class="wg-log-right">
         <div class="wg-detail-header">
-          <span class="wg-detail-label">未提交的更改</span>
+          <span class="wg-detail-label">{tr('未提交的更改')}</span>
           <div class="wg-detail-header-actions">
             <button class="wg-mini-btn" onClick={() => onOpenWorkingDiff()}>
-              打开合并差异
+              {tr('打开合并差异')}
             </button>
           </div>
         </div>
         <div class="wg-detail-scroll">
           <div class="wg-detail-files-bar">
             <span>
-              更改了 {filesForList.length} 个文件{' '}
+              {tr('更改了 {0} 个文件', filesForList.length)}{' '}
               <span class="wg-stat-add">+{addSum}</span>{' '}
               <span class="wg-stat-del">-{delSum}</span>
             </span>
             <button
               class="wg-icon-btn"
-              title={treeView ? '切换为平铺列表' : '切换为目录树'}
+              title={treeView ? tr('切换为平铺列表') : tr('切换为目录树')}
               onClick={() => setTreeView((v) => !v)}
             >
               <i class={`codicon ${treeView ? 'codicon-list-tree' : 'codicon-list-flat'}`} />
@@ -302,7 +304,7 @@ export function CommitDetailPane({
       <div class="wg-log-right">
         <div class="wg-detail-header">
           <span class="wg-detail-label">
-            对比 <span class="wg-detail-hash-accent">{rangeDetail.fromShortHash}</span> ..{' '}
+            {tr('对比 ')}<span class="wg-detail-hash-accent">{rangeDetail.fromShortHash}</span> ..{' '}
             <span class="wg-detail-hash-accent">{rangeDetail.toShortHash}</span>
           </span>
           <div class="wg-detail-header-actions">
@@ -310,27 +312,27 @@ export function CommitDetailPane({
               class="wg-mini-btn"
               onClick={() => onOpenRangeDiff(rangeDetail.fromHash, rangeDetail.toHash)}
             >
-              打开差异
+              {tr('打开差异')}
             </button>
           </div>
         </div>
         <div class="wg-detail-scroll">
           <div class="wg-detail-files-bar">
             <span>
-              更改了 {rangeDetail.files.length} 个文件{' '}
+              {tr('更改了 {0} 个文件', rangeDetail.files.length)}{' '}
               <span class="wg-stat-add">+{rangeDetail.totalAdditions}</span>{' '}
               <span class="wg-stat-del">-{rangeDetail.totalDeletions}</span>
             </span>
             <button
               class="wg-icon-btn"
-              title={treeView ? '切换为平铺列表' : '切换为目录树'}
+              title={treeView ? tr('切换为平铺列表') : tr('切换为目录树')}
               onClick={() => setTreeView((v) => !v)}
             >
               <i class={`codicon ${treeView ? 'codicon-list-tree' : 'codicon-list-flat'}`} />
             </button>
           </div>
           {rangeDetail.files.length === 0 ? (
-            <div class="wg-empty">两个提交之间无文件差异</div>
+            <div class="wg-empty">{tr('两个提交之间无文件差异')}</div>
           ) : treeView ? (
             renderTree(fileTree, 0)
           ) : (
@@ -346,7 +348,7 @@ export function CommitDetailPane({
   if (!commit) {
     return (
       <div class="wg-log-right">
-        <div class="wg-empty wg-detail-loading">{mode === 'range' ? '正在比较提交…' : '正在加载提交详情…'}</div>
+        <div class="wg-empty wg-detail-loading">{mode === 'range' ? tr('正在比较提交…') : tr('正在加载提交详情…')}</div>
         {footer}
       </div>
     );
@@ -365,10 +367,10 @@ export function CommitDetailPane({
     <div class="wg-log-right">
       <div class="wg-detail-header">
         <div class="wg-detail-hash-group">
-          <span class="wg-detail-label">提交</span>
+          <span class="wg-detail-label">{tr('提交')}</span>
           <button
             class="wg-hash-pill"
-            title={`点击复制完整提交号 (${commit.hash})`}
+            title={tr('点击复制完整提交号 ({0})', commit.hash)}
             onClick={() => onCopyText(commit.hash)}
           >
             <span class="wg-detail-hash-accent">{commit.shortHash}</span>
@@ -378,7 +380,7 @@ export function CommitDetailPane({
         <div class="wg-detail-header-actions">
           <button
             class="wg-icon-btn"
-            title="查看此次提交的全部合并差异"
+            title={tr('查看此次提交的全部合并差异')}
             onClick={() => onOpenCommitDiff(commit.hash)}
           >
             <i class="codicon codicon-diff-multiple" />
@@ -395,8 +397,8 @@ export function CommitDetailPane({
               {bodyLines.length > collapseThreshold && (
                 <button class="wg-link-btn" onClick={() => setBodyExpanded((v) => !v)}>
                   {bodyExpanded
-                    ? '收起正文'
-                    : `展开其余 ${bodyLines.length - collapseThreshold} 行`}
+                    ? tr('收起正文')
+                    : tr('展开其余 {0} 行', bodyLines.length - collapseThreshold)}
                 </button>
               )}
             </div>
@@ -443,13 +445,13 @@ export function CommitDetailPane({
 
             {commit.parents.length > 0 && (
               <div class="wg-detail-kv">
-                <span class="wg-detail-k">父提交</span>
+                <span class="wg-detail-k">{tr('父提交')}</span>
                 <span class="wg-detail-v">
                   {commit.parents.map((p) => (
                     <button
                       key={p}
                       class="wg-parent-link"
-                      title={`跳转到父提交 ${p}`}
+                      title={tr('跳转到父提交 {0}', p)}
                       onClick={() => onJumpCommit(p)}
                     >
                       {p.slice(0, 7)}
@@ -461,7 +463,7 @@ export function CommitDetailPane({
 
             {commitDetail && commitDetail.containingBranches.length > 0 && (
               <div class="wg-detail-kv">
-                <span class="wg-detail-k">所在分支</span>
+                <span class="wg-detail-k">{tr('所在分支')}</span>
                 <span
                   class="wg-detail-v wg-detail-branches"
                   title={commitDetail.containingBranches.join(', ')}
@@ -480,13 +482,13 @@ export function CommitDetailPane({
           <div class={`wg-detail-files-section ${filesFocused ? 'focused' : ''}`}>
             <div class="wg-detail-files-bar">
               <span>
-                更改了 {commitDetail.files.length} 个文件{' '}
+                {tr('更改了 {0} 个文件', commitDetail.files.length)}{' '}
                 <span class="wg-stat-add">+{commitDetail.totalAdditions}</span>{' '}
                 <span class="wg-stat-del">-{commitDetail.totalDeletions}</span>
               </span>
               <button
                 class="wg-icon-btn"
-                title={treeView ? '切换为平铺列表' : '切换为目录树'}
+                title={treeView ? tr('切换为平铺列表') : tr('切换为目录树')}
                 onClick={() => setTreeView((v) => !v)}
               >
                 <i class={`codicon ${treeView ? 'codicon-list-tree' : 'codicon-list-flat'}`} />
@@ -497,7 +499,7 @@ export function CommitDetailPane({
             </div>
           </div>
         ) : (
-          <div class="wg-empty wg-detail-loading">正在加载改动文件…</div>
+          <div class="wg-empty wg-detail-loading">{tr('正在加载改动文件…')}</div>
         )}
       </div>
 

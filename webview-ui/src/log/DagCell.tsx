@@ -12,7 +12,6 @@ const LANE_COLORS = [
   'var(--wg-dag-7, #75beff)',
 ];
 
-export const ROW_HEIGHT = 24;
 const LANE_WIDTH = 12;
 const LEFT_PAD = 10;
 
@@ -22,12 +21,14 @@ function colorOf(idx: number): string {
 
 export function DagCell({
   dag,
+  rowHeight,
   widthLanes,
   isHead = false,
   isMerge,
   isSelected,
 }: {
   dag: DagRowLayout;
+  rowHeight: number;
   widthLanes: number;
   isHead?: boolean;
   isMerge: boolean;
@@ -35,7 +36,7 @@ export function DagCell({
 }) {
   const step = laneStep(Math.max(widthLanes, dag.maxLanes), 10, LANE_WIDTH);
   const laneX = (lane: number) => LEFT_PAD + lane * step;
-  const cy = ROW_HEIGHT / 2;
+  const cy = rowHeight / 2;
   const cx = laneX(dag.lane);
   const clampedLanes = Math.max(1, Math.min(10, Math.max(widthLanes, dag.maxLanes)));
   const svgWidth = LEFT_PAD * 2 + (clampedLanes - 1) * LANE_WIDTH + 6;
@@ -45,8 +46,8 @@ export function DagCell({
     <svg
       class="wg-dag-svg"
       width={svgWidth}
-      height={ROW_HEIGHT}
-      viewBox={`0 0 ${svgWidth} ${ROW_HEIGHT}`}
+      height={rowHeight}
+      viewBox={`0 0 ${svgWidth} ${rowHeight}`}
       aria-hidden="true"
     >
       {/* Pass-through vertical / shifting lanes */}
@@ -55,8 +56,8 @@ export function DagCell({
         const x2 = laneX(edge.toLane);
         const d =
           x1 === x2
-            ? `M ${x1} 0 L ${x2} ${ROW_HEIGHT}`
-            : `M ${x1} 0 C ${x1} ${cy}, ${x2} ${cy}, ${x2} ${ROW_HEIGHT}`;
+            ? `M ${x1} 0 L ${x2} ${rowHeight}`
+            : `M ${x1} 0 C ${x1} ${cy}, ${x2} ${cy}, ${x2} ${rowHeight}`;
         return (
           <path
             key={`p-${idx}`}
@@ -96,8 +97,8 @@ export function DagCell({
         const x2 = laneX(edge.toLane);
         const d =
           x1 === x2
-            ? `M ${x1} ${cy} L ${x2} ${ROW_HEIGHT}`
-            : `M ${x1} ${cy} C ${x1} ${cy + cy * 0.65}, ${x2} ${cy + cy * 0.35}, ${x2} ${ROW_HEIGHT}`;
+            ? `M ${x1} ${cy} L ${x2} ${rowHeight}`
+            : `M ${x1} ${cy} C ${x1} ${cy + cy * 0.65}, ${x2} ${cy + cy * 0.35}, ${x2} ${rowHeight}`;
         return (
           <path
             key={`o-${idx}`}

@@ -92,3 +92,23 @@ it('creates a list for a hunk only after the hunk assignment has been validated'
   expect(m.getLists('r')[0].name).toBe('task');
   expect(m.pathsInList('r', ['a'], m.getActiveListId('r'))).toEqual(['a']);
 });
+
+it('selects a named default on open without changing drafts or path assignments', () => {
+  const storage = workspace();
+  const m = new ChangelistStateManager(storage);
+  const id = m.saveList('r', 'Fix');
+  m.movePaths('r', ['file'], id);
+  m.setDraftMessage('r', 'work in progress');
+  m.activateList('r', 'default');
+
+  const reopened = new ChangelistStateManager(storage);
+  reopened.applyDefaultList('Missing');
+  expect(reopened.getActiveListId('r')).toBe('default');
+  reopened.applyDefaultList('Fix');
+  expect(reopened.getActiveListId('r')).toBe(id);
+  expect(reopened.getDraftMessage('r')).toBe('work in progress');
+  expect(reopened.getLists('r')[0].paths).toEqual(['file']);
+  reopened.applyDefaultList('');
+  expect(reopened.getActiveListId('r')).toBe(id);
+  expect(reopened.getActiveListId('other')).toBe('default');
+});

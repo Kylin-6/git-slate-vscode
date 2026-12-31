@@ -1,3 +1,4 @@
+import { tr } from '../shared/i18n.js';
 import { randomUUID } from 'node:crypto';
 import type * as vscode from 'vscode';
 import type { ChangeList, CommitMode, FileViewMode, SplitFile } from '../shared/protocol.js';
@@ -165,6 +166,14 @@ export class ChangelistStateManager {
     return id === 'default' ? repo : repo.lists?.find((list) => list.id === id);
   }
 
+  applyDefaultList(name: string): void {
+    if (!name) return;
+    for (const [repoId, entry] of Object.entries(this.state.repos)) {
+      const match = entry.lists?.find((list) => list.name === name);
+      if (match && entry.activeListId !== match.id) this.activateList(repoId, match.id);
+    }
+  }
+
   activateList(repoId: string, id: string): void {
     if (!this.draft(repoId, id)) return;
     this.ensureRepo(repoId).activeListId = id;
@@ -173,9 +182,9 @@ export class ChangelistStateManager {
 
   validateName(repoId: string, name: string, id?: string): string | undefined {
     const value = name.trim();
-    if (!value || value.length > 80) return '请输入 1 到 80 个字符';
-    if (value === '默认列表' || this.ensureRepo(repoId).lists?.some((l) => l.id !== id && l.name === value)) {
-      return '列表名称已存在';
+    if (!value || value.length > 80) return tr('请输入 1 到 80 个字符');
+    if (value === '默认列表' || value === 'Default' || this.ensureRepo(repoId).lists?.some((l) => l.id !== id && l.name === value)) {
+      return tr('列表名称已存在');
     }
   }
 
@@ -186,7 +195,7 @@ export class ChangelistStateManager {
     const lists = repo.lists ??= [];
     if (id) {
       const list = lists.find((l) => l.id === id);
-      if (!list) throw new Error('变更列表已不存在');
+      if (!list) throw new Error(tr('变更列表已不存在'));
       list.name = name.trim();
     } else {
       id = randomUUID();
@@ -237,7 +246,7 @@ export class ChangelistStateManager {
 
   moveHunk(repoId: string, path: string, keys: string[], key: string, from: string, destination: string | { name: string }): void {
     if ((typeof destination === 'string' && !this.draft(repoId, destination)) ||
-      !this.pathsInList(repoId, [path], from).length) throw new Error('变更列表已变化');
+      !this.pathsInList(repoId, [path], from).length) throw new Error(tr('变更列表已变化'));
     const repo = this.ensureRepo(repoId);
     const splits = repo.splitFiles ??= [];
     const existing = splits.find((f) => f.path === path);
@@ -245,7 +254,7 @@ export class ChangelistStateManager {
     const available = new Set(keys);
     const target = hunks.find((h) => h.key === key && h.listId === from);
     if (!target || available.size !== keys.length || hunks.length !== keys.length || hunks.some((h) => !available.has(h.key))) {
-      throw new Error('代码块已改变或存在完全相同的代码块，请取消拆分后重新分配');
+      throw new Error(tr('代码块已改变或存在完全相同的代码块，请取消拆分后重新分配'));
     }
     const to = typeof destination === 'string' ? destination : this.saveList(repoId, destination.name);
     if (!existing) splits.push({ path, hunks });

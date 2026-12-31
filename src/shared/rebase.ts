@@ -1,3 +1,4 @@
+import { tr } from './i18n.js';
 export const rebaseActions = ['pick', 'reword', 'squash', 'fixup', 'drop'] as const;
 export type RebaseAction = typeof rebaseActions[number];
 
@@ -18,18 +19,18 @@ export interface RebasePlan {
 export function planError(steps: RebaseStep[]): string | undefined {
   let kept = 0;
   for (const step of steps) {
-    if (!rebaseActions.includes(step.action)) return '未知的变基操作';
+    if (!rebaseActions.includes(step.action)) return tr('未知的变基操作');
     if (step.action === 'drop') continue;
     if (step.action === 'reword' && (!step.message.trim() || step.message.includes('\0'))) {
-      return '请填写新的提交说明';
+      return tr('请填写新的提交说明');
     }
     if (step.action === 'squash' || step.action === 'fixup') {
-      if (!kept) return '合并或修正前需要保留一条提交';
+      if (!kept) return tr('合并或修正前需要保留一条提交');
     } else {
       kept++;
     }
   }
-  if (!kept) return '至少保留一条提交';
+  if (!kept) return tr('至少保留一条提交');
 }
 
 // Match only unambiguous subjects. Ambiguous targets stay visible for manual placement.

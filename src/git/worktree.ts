@@ -1,3 +1,4 @@
+import { tr } from '../shared/i18n.js';
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import type { WorktreeInfo } from '../shared/protocol.js';
@@ -118,7 +119,7 @@ export async function listWorktrees(
 
       return {
         path: entry.path,
-        name: isMain ? '主工作树' : path.basename(entry.path),
+        name: isMain ? tr('主工作树') : path.basename(entry.path),
         head: entry.head,
         branch: entry.branch,
         detached: entry.detached,

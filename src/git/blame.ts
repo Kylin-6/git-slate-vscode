@@ -1,3 +1,4 @@
+import { tr } from '../shared/i18n.js';
 import {
   isPathInside,
   normalizePathKey,
@@ -55,8 +56,8 @@ export function parseBlameIncremental(raw: string): Map<number, BlameLineInfo> {
       }
     }
     if (info.isUncommitted) {
-      info.author = '你';
-      info.summary = '未提交的更改';
+      info.author = tr('你');
+      info.summary = tr('未提交的更改');
     }
 
     const first = Number(start);
